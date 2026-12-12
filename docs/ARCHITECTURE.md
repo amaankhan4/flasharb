@@ -168,7 +168,9 @@ moved from -29.7 bps at $100 to -56.8 bps at $5k. A 4 bps gross edge cannot be
 rescued by size because 15 bps of costs scale with it. Conclusion: keep the
 default ladder small; add **adaptive sizing** in M3 (probe at $100, expand to
 $1k/$5k/$10k only when the gross edge justifies it) and deeper low-fee venues
-before large-size execution.
+before large-size execution. Confirmed at block `532620639` with a 50-snapshot
+per-size history (`$100/$1k/$5k/$10k`): zero positive-gross quotes in all four
+markets at any size.
 
 ### M2.5 — multi-market implementation (complete)
 

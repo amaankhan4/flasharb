@@ -138,7 +138,11 @@ screen used. The second condition is met; the screen and results are in
 - Sizing test at $100–$10,000: the deep routes bottomed out at ~$100–$400; $5k
   was worse because price impact grows faster than gas amortizes. The 5 bps Aave
   premium + 10 bps buffer are proportional, so a 4 bps edge cannot be rescued by
-  size. Details in `docs/ARCHITECTURE.md` §3.
+  size. Details in `docs/ARCHITECTURE.md` §3. A follow-up multi-market test at
+block `532620639` plus 50 snapshots per size ($100/$1k/$5k/$10k, blocks
+`532520792..532621226`) found **zero** positive-gross quotes in any size or
+market; best gross ranged from -9.5 bps (WBTC @ $100) to -3,843 bps (ARB @
+$10k).
 - Fork simulation at block `532614875` matched scanner quotes to **0 bps** on the
   best route (WETH/USDC, $10).
 - Unit tests: 13/13 passing (`npm run test:bot`); `tsc --noEmit` clean.

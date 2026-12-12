@@ -36,14 +36,38 @@ export const TOKENS = {
     address: "0x82aF49447D8a07e3bd95BD0d56f35241523fBab1",
     decimals: 18,
   },
+  GMX: {
+    symbol: "GMX",
+    address: "0xfc5A1A6EB076a2C7aD06eD22C90d7E710E35ad0a",
+    decimals: 18,
+  },
+  ARB: {
+    symbol: "ARB",
+    address: "0x912CE59144191C1204E64559FE8253a0e49E6548",
+    decimals: 18,
+  },
+  WBTC: {
+    symbol: "WBTC",
+    address: "0x2f2a2543B76A4166549F7aaB2e75Bef0aefC5B0f",
+    decimals: 8,
+  },
 } as const satisfies Record<string, Token>;
 
-export const MARKET: Market = {
-  id: "WETH/USDC",
-  base: TOKENS.WETH,
-  quote: TOKENS.USDC,
-  loan: TOKENS.USDC,
-};
+/**
+ * Markets scanned every block. All use native USDC as the quote and loan asset,
+ * so the flash loan, cost accounting and USD sizing stay identical.
+ *
+ * WETH is the validated baseline. GMX is the only Tier B native with two
+ * executable pools. ARB and WBTC were added after the Tier B screen showed thin
+ * or dead pools (see docs/ADDRESSES.md). Every market needs at least two pools
+ * above SCAN.minPoolTvlUsd to produce a cycle.
+ */
+export const MARKETS: Market[] = [
+  { id: "WETH/USDC", base: TOKENS.WETH, quote: TOKENS.USDC, loan: TOKENS.USDC },
+  { id: "GMX/USDC", base: TOKENS.GMX, quote: TOKENS.USDC, loan: TOKENS.USDC },
+  { id: "ARB/USDC", base: TOKENS.ARB, quote: TOKENS.USDC, loan: TOKENS.USDC },
+  { id: "WBTC/USDC", base: TOKENS.WBTC, quote: TOKENS.USDC, loan: TOKENS.USDC },
+];
 
 export const AAVE = {
   pool: "0x794a61358D6845594F94dc1DB02A252b5b4814aD" as Address,
@@ -106,10 +130,10 @@ export const COSTS = {
 
 export const SCAN = {
   sizesUsd: [10, 25, 50, 100, 200, 400],
-  /** Evaluate this many top spot-spread ordered pairs with exact quotes. */
-  topPairs: 6,
-  /** Ignore pools below this TVL (USD). */
-  minPoolTvlUsd: 100,
+  /** Exact-quote this many top spot-spread pairs per market. */
+  topPairs: 4,
+  /** Ignore pools below this TVL (USD). Prevents stale/thin pools faking cycles. */
+  minPoolTvlUsd: 10_000,
   /** Minimum net profit to flag a candidate (USD). */
   minProfitUsd: 0.01,
   pollIntervalMs: 2_000,

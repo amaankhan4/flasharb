@@ -4,7 +4,8 @@ import {
   gasCostUsdc,
   getAmountOut,
   impactBps,
-  usdcPerWethFromReserves,
+  quotePerBaseFromReserves,
+  quotePerBaseFromSqrtPrice,
   usdToUsdc,
 } from "../src/math.ts";
 
@@ -47,9 +48,32 @@ test("gasCostUsdc applies gas price and ETH price", () => {
   assert.equal(gasCostUsdc(gasUnits, gasPriceWei, ethPriceE8), 10_220n);
 });
 
-test("V2 spot price derives USDC per WETH", () => {
-  const weth = 10n ** 18n;
+test("V2 spot price derives quote per base for 18- and 8-decimal bases", () => {
   const usdc = 1_460n * 10n ** 6n;
-  assert.equal(usdcPerWethFromReserves(weth, usdc), 1_460);
-  assert.equal(usdcPerWethFromReserves(0n, usdc), 0);
+  assert.equal(
+    quotePerBaseFromReserves(10n ** 18n, usdc, 18, 6),
+    1_460,
+  );
+  assert.equal(
+    quotePerBaseFromReserves(10n ** 8n, 47_000n * 10n ** 6n, 8, 6),
+    47_000,
+  );
+  assert.equal(quotePerBaseFromReserves(0n, usdc, 18, 6), 0);
+});
+
+test("V3 spot price adjusts for token decimals and orientation", () => {
+  const sqrtPriceX96 = 1n << 96n; // raw token1/token0 = 1
+  assert.equal(
+    quotePerBaseFromSqrtPrice(sqrtPriceX96, true, 18, 6),
+    1e12,
+  );
+  assert.equal(
+    quotePerBaseFromSqrtPrice(sqrtPriceX96, true, 8, 6),
+    1e2,
+  );
+  assert.equal(
+    quotePerBaseFromSqrtPrice(sqrtPriceX96, false, 18, 6),
+    1e12,
+  );
+  assert.equal(quotePerBaseFromSqrtPrice(0n, true, 18, 6), 0);
 });

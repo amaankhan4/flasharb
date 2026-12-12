@@ -15,7 +15,7 @@
 import { network } from "hardhat";
 import { formatUnits, parseAbi, parseEther, parseUnits, type Address } from "viem";
 import { erc20Abi } from "../bot/src/abis.ts";
-import { AAVE, COSTS, MARKET, ROUTERS, TOKENS } from "../bot/src/config.ts";
+import { COSTS, MARKETS, ROUTERS, TOKENS } from "../bot/src/config.ts";
 import { computeCosts } from "../bot/src/costs.ts";
 import { gasCostUsdc } from "../bot/src/math.ts";
 import { scan } from "../bot/src/scanner.ts";
@@ -50,7 +50,7 @@ const blockNumber = await publicClient.getBlockNumber();
 const block = await publicClient.getBlock({ blockNumber });
 
 console.log(`Fork block: ${blockNumber}`);
-const venues = await createVenues(publicClient, MARKET, blockNumber);
+const venues = await createVenues(publicClient, MARKETS, blockNumber);
 const result = await scan(publicClient, venues, {
   blockNumber,
   // The fork reports a fixed 1 gwei; use the real Arbitrum base fee instead.
@@ -60,9 +60,13 @@ const best = result.best;
 if (!best) {
   throw new Error(`scanner found no pair: ${result.reason ?? "unknown reason"}`);
 }
+const market = MARKETS.find((candidate) => candidate.id === best.marketId);
+if (!market) {
+  throw new Error(`best pair references unknown market ${best.marketId}`);
+}
 
 console.log(
-  `Scanner best: buy ${best.buyPool.label}, sell ${best.sellPool.label}, ` +
+  `Scanner best: ${best.marketId} buy ${best.buyPool.label}, sell ${best.sellPool.label}, ` +
     `size $${best.sizeUsd}, quoted net $${format(best.netUsdc, 6, 4)}`,
 );
 
@@ -166,17 +170,17 @@ async function executeSwap(
   }
 }
 
-// Leg 1: USDC -> WETH on the buy pool.
-await executeSwap(best.buyPool, TOKENS.USDC.address, TOKENS.WETH.address, best.amountIn);
-const wethAfterBuy = await publicClient.readContract({
-  address: TOKENS.WETH.address,
+// Leg 1: USDC -> base on the buy pool.
+await executeSwap(best.buyPool, TOKENS.USDC.address, market.base.address, best.amountIn);
+const baseAfterBuy = await publicClient.readContract({
+  address: market.base.address,
   abi: erc20Abi,
   functionName: "balanceOf",
   args: [wallet.account.address],
 });
 
-// Leg 2: WETH -> USDC on the sell pool.
-await executeSwap(best.sellPool, TOKENS.WETH.address, TOKENS.USDC.address, wethAfterBuy);
+// Leg 2: base -> USDC on the sell pool.
+await executeSwap(best.sellPool, market.base.address, TOKENS.USDC.address, baseAfterBuy);
 const usdcEnd = await publicClient.readContract({
   address: TOKENS.USDC.address,
   abi: erc20Abi,
@@ -203,10 +207,10 @@ console.log(
   [
     ["", "QUOTED", "ACTUAL", "DIFF"],
     [
-      "WETH out",
-      format(best.wethOut, 18),
-      format(wethAfterBuy, 18),
-      `${diffBps(best.wethOut, wethAfterBuy)} bps`,
+      `${market.base.symbol} out`,
+      format(best.baseOut, market.base.decimals),
+      format(baseAfterBuy, market.base.decimals),
+      `${diffBps(best.baseOut, baseAfterBuy)} bps`,
     ],
     [
       "USDC out",
@@ -223,7 +227,7 @@ console.log(
 
 const tolerance = 2;
 if (
-  Math.abs(diffBps(best.wethOut, wethAfterBuy)) > tolerance ||
+  Math.abs(diffBps(best.baseOut, baseAfterBuy)) > tolerance ||
   Math.abs(diffBps(best.usdcOut, usdcOut)) > tolerance
 ) {
   throw new Error(

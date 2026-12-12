@@ -4,7 +4,7 @@ import {
   type PublicClient,
 } from "viem";
 import { aaveOracleAbi, aavePoolAbi } from "./abis.ts";
-import { AAVE, COSTS, MARKET, SCAN, TOKENS } from "./config.ts";
+import { AAVE, COSTS, MARKETS, SCAN, TOKENS } from "./config.ts";
 import { computeCosts } from "./costs.ts";
 import { gasCostUsdc, impactBps, usdToUsdc } from "./math.ts";
 import {
@@ -16,6 +16,7 @@ import {
   type DecodeTask,
 } from "./multicall.ts";
 import type {
+  Market,
   PairResult,
   PoolMetrics,
   PoolRef,
@@ -25,7 +26,10 @@ import type {
 import type { Venue } from "./venues/types.ts";
 
 export interface ScanOptions {
+  /** Markets to evaluate. Defaults to the enabled MARKETS registry. */
+  markets?: Market[];
   sizesUsd?: number[];
+  /** Top spot-spread pairs to exact-quote per market. */
   topPairs?: number;
   minPoolTvlUsd?: number;
   minProfitUsd?: number;
@@ -39,9 +43,9 @@ export interface ScanOptions {
 }
 
 /**
- * Rank every ordered pool pair by spot spread. Exact fees/impact are applied
- * later; this is only a cheap prefilter so we quote a handful of pairs instead
- * of every combination.
+ * Rank every ordered pool pair within a market by spot spread. Exact
+ * fees/impact are applied later; this is only a cheap prefilter so we quote a
+ * handful of pairs instead of every combination.
  */
 export function rankPairs(
   pools: PoolMetrics[],
@@ -50,11 +54,12 @@ export function rankPairs(
   const pairs: RankedPair[] = [];
   for (const buy of pools) {
     for (const sell of pools) {
+      if (buy.pool.marketId !== sell.pool.marketId) continue;
       if (sameAddress(buy.pool.address, sell.pool.address)) continue;
       if (!buy.ready || !sell.ready) continue;
-      if (buy.spotWethPriceUsd <= 0 || sell.spotWethPriceUsd <= 0) continue;
+      if (buy.spotPriceUsd <= 0 || sell.spotPriceUsd <= 0) continue;
       const spreadBps =
-        (sell.spotWethPriceUsd / buy.spotWethPriceUsd - 1) * 10_000;
+        (sell.spotPriceUsd / buy.spotPriceUsd - 1) * 10_000;
       const edgeBps =
         spreadBps - buy.pool.feeBps - sell.pool.feeBps;
       pairs.push({ buy, sell, spreadBps, edgeBps });
@@ -71,8 +76,9 @@ interface SizePoint {
 
 interface PendingEvaluation {
   pair: RankedPair;
+  market: Market;
   size: SizePoint;
-  wethOut: bigint;
+  baseOut: bigint;
   sellKey: string;
   sellVenue: Venue;
 }
@@ -82,6 +88,8 @@ export async function scan(
   venues: Venue[],
   options: ScanOptions = {},
 ): Promise<ScanResult> {
+  const markets = options.markets ?? MARKETS;
+  const marketsById = new Map(markets.map((market) => [market.id, market]));
   const sizesUsd = options.sizesUsd ?? SCAN.sizesUsd;
   const topPairs = options.topPairs ?? SCAN.topPairs;
   const minPoolTvlUsd = options.minPoolTvlUsd ?? SCAN.minPoolTvlUsd;
@@ -92,10 +100,17 @@ export async function scan(
   const slippageBps = options.slippageBps ?? COSTS.slippageBps;
   const blockNumber = options.blockNumber ?? (await client.getBlockNumber());
 
-  const venueById = new Map(venues.map((venue) => [venue.id, venue]));
+  // Adapters are per (market, venue); the same venue id appears once per market,
+  // so resolve by pool address rather than venue id.
+  const venueByPool = new Map<string, Venue>();
+  for (const venue of venues) {
+    for (const pool of venue.pools) {
+      venueByPool.set(addressKey(pool.address), venue);
+    }
+  }
   const venueFor = (pool: PoolRef): Venue => {
-    const venue = venueById.get(pool.venueId);
-    if (!venue) throw new Error(`missing venue adapter for ${pool.venueId}`);
+    const venue = venueByPool.get(addressKey(pool.address));
+    if (!venue) throw new Error(`missing venue adapter for ${pool.address}`);
     return venue;
   };
 
@@ -153,14 +168,14 @@ export async function scan(
   for (const venue of venues) {
     for (const pool of venue.pools) {
       const isReady = venue.isReady(pool);
-      const tvlUsd = isReady ? venue.tvlUsd(pool, ethPriceUsd) : 0;
-      const spotWethPriceUsd = isReady ? venue.spotWethPriceUsd(pool) : 0;
+      const tvlUsd = isReady ? venue.tvlUsd(pool) : 0;
+      const spotPriceUsd = isReady ? venue.spotPriceUsd(pool) : 0;
       poolMetrics.push({
         pool,
         tvlUsd,
-        spotWethPriceUsd,
+        spotPriceUsd,
         ready:
-          isReady && tvlUsd >= minPoolTvlUsd && spotWethPriceUsd > 0,
+          isReady && tvlUsd >= minPoolTvlUsd && spotPriceUsd > 0,
       });
     }
   }
@@ -174,6 +189,7 @@ export async function scan(
     ethPriceUsd,
     gasPriceWei,
     aavePremiumBps: premiumBps,
+    markets,
     pools: poolMetrics,
     rankedPairs,
     pairs: [],
@@ -187,9 +203,22 @@ export async function scan(
     return empty("fewer than two liquid pools");
   }
 
-  const rankedPairs = rankPairs(activePools, topPairs);
+  // Rank within each market, then keep every market's top N. A global top N
+  // would let one busy market starve the others.
+  const poolsByMarket = new Map<string, PoolMetrics[]>();
+  for (const pool of activePools) {
+    const list = poolsByMarket.get(pool.pool.marketId) ?? [];
+    list.push(pool);
+    poolsByMarket.set(pool.pool.marketId, list);
+  }
+  const rankedPairs: RankedPair[] = [];
+  for (const pools of poolsByMarket.values()) {
+    if (pools.length < 2) continue;
+    rankedPairs.push(...rankPairs(pools, topPairs));
+  }
+  rankedPairs.sort((a, b) => b.edgeBps - a.edgeBps);
   if (rankedPairs.length === 0) {
-    return empty("no quotable pool pair");
+    return empty("no market has two liquid pools");
   }
 
   const sizes: SizePoint[] = sizesUsd.map((usd) => ({
@@ -203,14 +232,16 @@ export async function scan(
   const leg1Tasks: DecodeTask[] = [];
 
   for (const pair of rankedPairs) {
+    const market = marketsById.get(pair.buy.pool.marketId);
+    if (!market) continue;
     const buyVenue = venueFor(pair.buy.pool);
     for (const size of sizes) {
       const key = `${addressKey(pair.buy.pool.address)}:${size.amountIn}`;
       if (leg1Scheduled.has(key)) continue;
       const call = buyVenue.quoteCall(
         pair.buy.pool,
-        MARKET.quote.address,
-        MARKET.base.address,
+        market.quote.address,
+        market.base.address,
         size.amountIn,
       );
       if (!call) continue; // V2 quotes locally
@@ -238,27 +269,29 @@ export async function scan(
   const leg2Tasks: DecodeTask[] = [];
 
   for (const pair of rankedPairs) {
+    const market = marketsById.get(pair.sell.pool.marketId);
+    if (!market) continue;
     const buyVenue = venueFor(pair.buy.pool);
     const sellVenue = venueFor(pair.sell.pool);
     for (const size of sizes) {
-      const wethOut =
+      const baseOut =
         buyVenue.kind === "v2"
           ? buyVenue.quoteLocal(
               pair.buy.pool,
-              MARKET.quote.address,
+              market.quote.address,
               size.amountIn,
             )
           : (leg1Quotes.get(
               `${addressKey(pair.buy.pool.address)}:${size.amountIn}`,
             ) ?? 0n);
-      if (wethOut === 0n) continue;
+      if (baseOut === 0n) continue;
 
-      const sellKey = `${addressKey(pair.sell.pool.address)}:${wethOut}`;
+      const sellKey = `${addressKey(pair.sell.pool.address)}:${baseOut}`;
       const sellCall = sellVenue.quoteCall(
         pair.sell.pool,
-        MARKET.base.address,
-        MARKET.quote.address,
-        wethOut,
+        market.base.address,
+        market.quote.address,
+        baseOut,
       );
       if (sellCall && !leg2Scheduled.has(sellKey)) {
         leg2Scheduled.add(sellKey);
@@ -273,7 +306,7 @@ export async function scan(
           },
         });
       }
-      pending.push({ pair, size, wethOut, sellKey, sellVenue });
+      pending.push({ pair, market, size, baseOut, sellKey, sellVenue });
     }
   }
   if (leg2Tasks.length > 0) {
@@ -290,8 +323,8 @@ export async function scan(
       item.sellVenue.kind === "v2"
         ? item.sellVenue.quoteLocal(
             item.pair.sell.pool,
-            MARKET.base.address,
-            item.wethOut,
+            item.market.base.address,
+            item.baseOut,
           )
         : (leg2Quotes.get(item.sellKey) ?? 0n);
     if (usdcOut === 0n) continue;
@@ -307,25 +340,26 @@ export async function scan(
 
     const spot1 = buyVenue.spotOutput(
       item.pair.buy.pool,
-      MARKET.quote.address,
+      item.market.quote.address,
       item.size.amountIn,
     );
     const spot2 = item.sellVenue.spotOutput(
       item.pair.sell.pool,
-      MARKET.base.address,
-      item.wethOut,
+      item.market.base.address,
+      item.baseOut,
     );
     const impact = Math.max(
-      impactBps(spot1, item.wethOut),
+      impactBps(spot1, item.baseOut),
       impactBps(spot2, usdcOut),
     );
 
     evaluations.push({
+      marketId: item.market.id,
       buyPool: item.pair.buy.pool,
       sellPool: item.pair.sell.pool,
       sizeUsd: item.size.usd,
       amountIn: item.size.amountIn,
-      wethOut: item.wethOut,
+      baseOut: item.baseOut,
       usdcOut,
       ...breakdown,
       impactBps: impact,
@@ -335,9 +369,9 @@ export async function scan(
 
   const bestByPair = new Map<string, PairResult>();
   for (const evaluation of evaluations) {
-    const key = `${addressKey(evaluation.buyPool.address)}:${addressKey(
-      evaluation.sellPool.address,
-    )}`;
+    const key = `${evaluation.marketId}:${addressKey(
+      evaluation.buyPool.address,
+    )}:${addressKey(evaluation.sellPool.address)}`;
     const current = bestByPair.get(key);
     if (!current || evaluation.netUsdc > current.netUsdc) {
       bestByPair.set(key, evaluation);
@@ -359,6 +393,7 @@ export async function scan(
     ethPriceUsd,
     gasPriceWei,
     aavePremiumBps: premiumBps,
+    markets,
     pools: poolMetrics,
     rankedPairs,
     pairs,

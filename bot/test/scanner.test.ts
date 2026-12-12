@@ -7,20 +7,24 @@ function pool(
   address: `0x${string}`,
   label: string,
   feeBps: number,
-  spotWethPriceUsd: number,
+  spotPriceUsd: number,
   ready = true,
+  marketId = "BASE/USDC",
 ): PoolMetrics {
   const ref: PoolRef = {
+    marketId,
     venueId: label.toLowerCase(),
     venueName: label,
     kind: "v2",
     address,
     token0: "0x0000000000000000000000000000000000000001",
     token1: "0x0000000000000000000000000000000000000002",
+    baseSymbol: "BASE",
+    baseDecimals: 18,
     feeBps,
     label,
   };
-  return { pool: ref, tvlUsd: 1_000_000, spotWethPriceUsd, ready };
+  return { pool: ref, tvlUsd: 1_000_000, spotPriceUsd, ready };
 }
 
 test("rankPairs orders by spread after fees", () => {
@@ -64,6 +68,26 @@ test("rankPairs ignores identical pools and unready pools", () => {
     ),
   );
   assert.ok(ranked.every((pair) => pair.buy.ready && pair.sell.ready));
+});
+
+test("rankPairs never crosses markets", () => {
+  const weth = pool(
+    "0x1000000000000000000000000000000000000000",
+    "WETH pool",
+    5,
+    1_450,
+    true,
+    "WETH/USDC",
+  );
+  const arb = pool(
+    "0x2000000000000000000000000000000000000000",
+    "ARB pool",
+    5,
+    1_500,
+    true,
+    "ARB/USDC",
+  );
+  assert.equal(rankPairs([weth, arb], 10).length, 0);
 });
 
 test("rankPairs respects topN", () => {

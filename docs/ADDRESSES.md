@@ -1,8 +1,9 @@
 # Verified contract addresses — Arbitrum One
 
-**Last verified:** 2026-12-12 by `scripts/verify-addresses.mjs`
-(RPC: Arbitrum One, chain ID 42161). Re-run `npm run verify:addresses` after any
-address change.
+**Last verified:** 2026-12-12 by `scripts/verify-addresses.mjs` and
+`scripts/screen-markets.mjs` (RPC: Arbitrum One, chain ID 42161, block
+~532,610,941). Re-run `npm run verify:addresses` and `npm run screen:markets`
+after any address or market change.
 
 > **What is an address?** Every account and every smart contract on a blockchain
 > lives at an address (the `0x…` value). To use Aave or a DEX, our code must call
@@ -27,9 +28,23 @@ address change.
 | USDC (native) | `0xaf88d065e77c8cC2239327C5EDb3A432268e5831` | 6 | `USDC` |
 | USDC.e (bridged) | `0xFF970A61A04b1cA14834A43f5dE4533eBDDB5CC8` | 6 | `USDC` (note: not `USDC.e`) |
 | WETH | `0x82aF49447D8a07e3bd95BD0d56f35241523fBab1` | 18 | `WETH` |
+| GMX | `0xfc5A1A6EB076a2C7aD06eD22C90d7E710E35ad0a` | 18 | `GMX` |
+| PENDLE | `0x0c880f6761F1af8d9Aa9C466984b80DAb9a8c9e8` | 18 | `PENDLE` |
+| GRAIL | `0x3d9907F9a368ad0a51Be60f7Da3b97cf940982D8` | 18 | `GRAIL` |
+| MAGIC | `0x539bdE0d7Dbd336b79148AA742883198BBF60342` | 18 | `MAGIC` |
+| RDNT | `0x3082CC23568eA640225c2467653dB90e9250AaA0` | 18 | `RDNT` |
 | ARB | `0x912CE59144191C1204E64559FE8253a0e49E6548` | 18 | `ARB` |
+| WBTC | `0x2f2a2543B76A4166549F7aaB2e75Bef0aefC5B0f` | 8 | `WBTC` |
+| LINK | `0xf97f4df75117a78c1A5a0DBb814Af92458539FB4` | 18 | `LINK` |
 
-Sources: Aave address book (`AaveV3ArbitrumAssets`) + on-chain metadata checks.
+Sources: Aave address book (`AaveV3ArbitrumAssets`) + on-chain metadata checks;
+Tier B natives from the official project docs and cross-checked on-chain;
+ARB/WBTC/LINK cross-checked with CoinGecko and the Aave address book.
+
+Aave V3 reserve status (checked via `getReserveData`): **ARB listed (id 14),
+WBTC listed (id 3), LINK listed**. GMX/PENDLE/GRAIL/MAGIC/RDNT are **not** Aave
+reserves. This does not affect the current cycles: the loan asset is always
+native USDC.
 
 ## DEXes
 
@@ -49,30 +64,65 @@ Sources: Aave address book (`AaveV3ArbitrumAssets`) + on-chain metadata checks.
 
 ## WETH/USDC pools discovered (2026-12-12)
 
-TVL is approximate, measured at block ~532,600,000; it changes constantly.
-Camelot's native-USDC pool is very small and only included because the TVL floor
-is $100 for experiments.
+TVL is approximate, measured at block ~532,610,941; it changes constantly. The
+$10,000 floor now excludes SushiSwap V2 (~$9.2k) and Camelot V2 (~$515).
 
 | Venue | Fee | Pool | TVL |
 |---|---|---|---|
-| Uniswap V3 | 0.01% | `0x6f38e884725a116C9C7fBF208e79FE8828a2595F` | ~$80.8k |
-| Uniswap V3 | 0.05% | `0xC6962004f452bE9203591991D15f6b388e09E8D0` | ~$18.26M |
+| Uniswap V3 | 0.01% | `0x6f38e884725a116C9C7fBF208e79FE8828a2595F` | ~$80.6k |
+| Uniswap V3 | 0.05% | `0xC6962004f452bE9203591991D15f6b388e09E8D0` | ~$18.22M |
 | Uniswap V3 | 0.3% | `0xc473e2aEE3441BF9240Be85eb122aBB059A3B57c` | ~$2.55M |
-| Uniswap V3 | 1% | `0x42FC852A750BA93D5bf772ecdc857e87a86403a9` | ~$63.4k |
+| Uniswap V3 | 1% | `0x42FC852A750BA93D5bf772ecdc857e87a86403a9` | ~$62.9k |
 | Uniswap V2 | 0.30% | `0xF64Dfe17C8b87F012FCf50FbDA1D62bfA148366a` | ~$40.4k |
-| SushiSwap V2 | 0.30% | `0x57b85FEf094e10b5eeCDF350Af688299E9553378` | ~$9.2k |
-| Camelot V2 | 0.30% | `0x54B26fAf3671677C19F70c4B879A6f7B898F732c` | ~$257 |
+| SushiSwap V2 | 0.30% | `0x57b85FEf094e10b5eeCDF350Af688299E9553378` | ~$9.2k — below floor |
+| Camelot V2 | 0.30% | `0x54B26fAf3671677C19F70c4B879A6f7B898F732c` | ~$515 — below floor |
 
-## Still to verify (M2.5)
+## M2.5 Tier B / fallback screen (2026-12-12)
+
+Screen: `npm run screen:markets` at block ~532,610,941. For each token it checks
+symbol, decimals, Aave reserve status, all USDC pools across Uniswap V3/V2,
+SushiSwap V2 and Camelot V2, TVL, and a $10 probe quote.
+
+| Token | Best usable pools (TVL) | Verdict |
+|---|---|---|
+| GMX | UniV3 1% ~$237.9k; 0.3% ~$154.4k | **enabled** — two executable pools |
+| PENDLE | UniV3 0.3% ~$140.3k; 1% sell quote returns 0; 0.05% TVL is not executable | dropped — only one venue |
+| GRAIL | max ~$24 | dropped — dead |
+| MAGIC | ≤$5 | dropped — dead |
+| RDNT | ≤$16 | dropped — dead |
+| ARB | 0.3% ~$148.9k; 0.05% ~$52.4k; V2 ~$10.7k; 1% ~$6.45k | **enabled** — three pools above floor |
+| WBTC | 0.05% ~$3.55M; 0.3% ~$249.4k; 1% ~$3.58k; V2 ~$402 | **enabled** — two pools above floor |
+| LINK | only one pool above $10k | not enabled |
+
+Notes:
+
+- PENDLE's 0.05% pool has zero active liquidity / an extreme sqrt price, so its
+  headline TVL cannot be traded. The 1% pool returns 0 on the sell quote.
+- GRAIL/MAGIC/RDNT are effectively dead at the $10k floor. Do not re-enable
+  without a fresh screen.
+- GMX is not an Aave reserve; ARB and WBTC are. The loan asset is USDC, so this
+  does not affect the two-leg cycles.
+
+## Final enabled markets
+
+| Market | Pools above the $10k floor | Notes |
+|---|---|---|
+| WETH/USDC | UniV3 0.01%, 0.05%, 0.3%, 1%; UniV2 | Sushi ~$9.2k and Camelot ~$515 excluded |
+| GMX/USDC | UniV3 1%, 0.3% | only two executable pools |
+| ARB/USDC | UniV3 0.3%, 0.05%; UniV2 | 1% at ~$6.45k excluded |
+| WBTC/USDC | UniV3 0.05%, 0.3% | 1% and V2 below floor |
+
+Loan/quote asset: native USDC for all four. 27 pools are discovered across 15
+(market, venue) adapters; 11 pass the floor.
+
+## Still to verify (M3+)
 
 | Contract | Status |
 |---|---|
-| Tier B token addresses (GMX, PENDLE, GRAIL, MAGIC, RDNT) | must come from official docs + on-chain metadata check |
-| Tier B pools across Uniswap V3/V2, Sushi, Camelot | discover + TVL + quote check before enabling |
-| Aave reserve status for Tier B tokens | optional for USDC-loan cycles; check before using as loan asset |
-| Camelot V3 Quoter / Factory | needed only if we route through Camelot V3 |
-| SushiSwap V3 | not needed yet; evaluate in M5 |
-| Uniswap V3 QuoterV2 (`0x61fF…B21e`) | optional — Quoter V1 is verified; QuoterV2 can replace it later |
+| SushiSwap V3, PancakeSwap V3, Ramses pools | evaluate for deeper low-fee $5k routes |
+| Camelot V3 Quoter / Factory | optional; not needed for current two-leg cycles |
+| Uniswap V3 QuoterV2 (`0x61fF…B21e`) | optional — Quoter V1 is verified and working |
+| Aave Arbitrum Sepolia deployment | verify before the M4 testnet rehearsal |
 
 ## Rules
 

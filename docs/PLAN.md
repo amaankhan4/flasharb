@@ -1,7 +1,7 @@
 # FlashArb — Project Plan & Status
 
 **Last updated:** 2026-12-12
-**Current milestone:** M2.5 — Arbitrum-native markets (M2 scanner complete)
+**Current milestone:** M3 — Strategy + guardrails (M2.5 complete)
 **Companion doc:** `docs/ARCHITECTURE.md`
 
 > This is the source of truth for status, decisions and next actions.
@@ -37,9 +37,11 @@ fees, slippage, gas), with risk capped at a small dedicated gas wallet.
 | Contract toolchain | Solidity 0.8.39, Hardhat 3 | native Windows, viem integration |
 | Bot language | TypeScript (ESM, Node 24), `viem` | fast iteration; Rust deferred |
 | Tests | `node:test` + viem; forge-std where useful | official Hardhat 3 template |
-| DEX venues | Uniswap V3, Uniswap V2, SushiSwap V2, Camelot V2 | 4 venue adapters; shared interface; 7 WETH/USDC pools discovered |
+| DEX venues | Uniswap V3, Uniswap V2, SushiSwap V2, Camelot V2 | 4 venue types → 15 (market, venue) adapters; shared interface |
 | Loan asset | native USDC (`0xaf88…`) | deepest stable liquidity on Aave Arbitrum |
-| Market strategy | start WETH/USDC, then 2–4 **Arbitrum-native** markets | user accepts moderate risk; avoid long-tail memecoins |
+| Markets | WETH/USDC, GMX/USDC, ARB/USDC, WBTC/USDC | WETH baseline + only natives with ≥2 executable pools; see `ADDRESSES.md` |
+| Pool floor | $10,000 TVL | filters stale/thin pools that fake cycles |
+| Sizing | default $10–$400; larger via `--sizes` | measured optimum on current pools is ~$100–$400; $5k loses to price impact |
 | AI role | dev/analysis assistant, **not** in the execution loop | latency and determinism |
 | Rust | deferred to M5+ | network latency is the bottleneck, not runtime |
 | Foundry | not used yet (not installed) | Hardhat 3 covers compile/test/fork on Windows |
@@ -75,23 +77,32 @@ and a failing repayment reverts the whole transaction (proven by tests).
 **Acceptance:** scanner and accounting are operational and validated. A profitable
 WETH/USDC window was **not** observed, which is why M2.5 adds more markets before M3.
 
-### M2.5 — Arbitrum-native markets (current)
-- [ ] Verify token addresses, pools and Aave reserves for Tier B natives
-  (GMX, PENDLE, GRAIL, MAGIC, RDNT — keep only liquid, standard ERC-20s)
-- [ ] Generalize config from one `MARKET` to a `MARKETS` registry
-- [ ] Make sizing/price math token-decimal-generic (USDC 6, WBTC 8, most others 18)
-- [ ] Scan 2–4 markets per block and rank opportunities globally
-- [ ] Historical scan each market; drop markets with no executable edge
-- [ ] Update docs, tests, commit
+### M2.5 — Arbitrum-native markets (complete)
+- [x] Verify token addresses, decimals and Aave status for Tier B natives
+  (GMX, PENDLE, GRAIL, MAGIC, RDNT) plus ARB/WBTC/LINK
+- [x] Generalize config from one `MARKET` to a `MARKETS` registry
+- [x] Make sizing/price math token-decimal-generic (USDC 6, WBTC 8, others 18)
+- [x] Scan two or more markets per block and rank opportunities globally
+- [x] Historical-scan each market; drop markets with no executable edge
+- [x] Update docs, tests (13/13), commit
+
+**Result:** the Tier B screen dropped PENDLE (one usable pool), GRAIL (~$24 max
+TVL), MAGIC (≤$5) and RDNT (≤$16). Enabled **WETH/USDC, GMX/USDC, ARB/USDC,
+WBTC/USDC**. 27 pools discovered across 15 (market, venue) adapters; 11 pools
+pass the $10k floor. A 50-sample, ~7-hour historical scan found **zero
+net-positive candidates** in all four markets (one fleeting +$0.004 gross at $10
+was still net-negative after fees). No live transactions in this milestone.
 
 **Acceptance:** at least one native market with repeatable net-positive historical
 candidates at a realistic size, **or** a documented “none found” with the exact
-screen used. No live transactions in this milestone.
+screen used. The second condition is met; the screen and results are in
+`docs/ADDRESSES.md` and §5. No live transactions in this milestone.
 
 ### M3 — Strategy + guardrails
 - [ ] Swap routing in `_executeStrategy` (single-hop first)
 - [ ] `minProfit`, deadline, pause/owner controls
 - [ ] Fork test: full flash loan + swaps + repay + profit
+- [ ] Adaptive sizing: probe small, expand to $1k/$5k/$10k only on a real edge
 - [ ] Dry-run mode (simulate only, never send)
 - [ ] Deploy script + contract verification
 
@@ -111,32 +122,43 @@ screen used. No live transactions in this milestone.
 
 **M1:** contracts + mocks + integration tests complete; 4/4 tests green.
 
-**M2 scanner (2026-12-12):**
+**M2.5 multi-market scanner (2026-12-12):**
 - Modules: `config`, `types`, `abis`, `multicall`, `math`, `costs`, `scanner`,
   `format`, `index`; venue adapters `v2`, `v3`, `registry`.
-- 4 venues / 7 pools: Uniswap V3 (0.01/0.05/0.3/1%), Uniswap V2, SushiSwap V2,
-  Camelot V2. Native USDC is the loan and quote asset.
-- Quote engine: V2 uses constant-product math locally; V3 uses Quoter V1 calls
-  batched through Multicall3. V2 math matched all three routers exactly.
-- Fork simulation on Arbitrum at a historical block executed both legs through
-  the real routers; WETH out and USDC out matched scanner quotes to **0 bps**.
+- Markets: WETH/USDC, GMX/USDC, ARB/USDC, WBTC/USDC. Native USDC is the loan and
+  quote asset for all four.
+- 27 pools discovered across 15 (market, venue) adapters; 11 pools pass the
+  $10,000 TVL floor. Discovery is capped at 6 concurrent adapters.
+- Quote engine: V2 constant-product math locally; V3 Quoter V1 via Multicall3.
+  Math is decimal-generic (WBTC 8 decimals). The top 4 spot pairs **per market**
+  are exact-quoted; final results are ranked globally by net USD.
 - Historical sample: 50 blocks over ~100,000 blocks (step 2,000, ~7 hours).
-  **Zero** positive-gross or positive-net WETH/USDC cycles. The market is tight.
-- Unit tests: 11/11 passing (`npm run test:bot`).
+  **Zero** net-positive candidates in any market; best net was about -$0.04 and
+  one fleeting WETH +$0.004 gross at $10 was still net-negative after fees.
+- Sizing test at $100–$10,000: the deep routes bottomed out at ~$100–$400; $5k
+  was worse because price impact grows faster than gas amortizes. The 5 bps Aave
+  premium + 10 bps buffer are proportional, so a 4 bps edge cannot be rescued by
+  size. Details in `docs/ARCHITECTURE.md` §3.
+- Fork simulation at block `532614875` matched scanner quotes to **0 bps** on the
+  best route (WETH/USDC, $10).
+- Unit tests: 13/13 passing (`npm run test:bot`); `tsc --noEmit` clean.
 - CLI: `npm run scan`, `--watch`, `--block`, `--blocks`, `--step`, `--sizes`,
-  `--top`, `--json`. Warm scan ~0.6 s; one-shot CLI ~3.7 s including startup.
+  `--top`, `--json`. One-shot multi-market scan: ~4.4 s direct / ~5.4 s via npm;
+  ~0.6 s per additional historical scan.
+- Market diligence: `npm run screen:markets` (token metadata, Aave status, USDC
+  pools, TVL, $10 probe quote). Results in `docs/ADDRESSES.md`.
 - No wallet key set; nothing deployed; no live transactions.
 
 **RPC:** Alchemy free tier warm p50 ~102 ms / p95 ~164 ms; public ~389 ms p50.
 See `docs/LATENCY.md`.
 
 **Next actions (in order):**
-1. Commit M2 baseline (scanner, tests, fork simulation, docs).
-2. Verify Tier B natives: token address, decimals, standard ERC-20 behaviour,
-   pools across the 4 venues, and Aave reserve status. Drop anything thin.
-3. Add `MARKETS` registry + decimal-generic math; scan 2–4 markets per block.
-4. Historical-scan each market; keep only those with net-positive candidates.
-5. Then start M3: implement `_executeStrategy` and full flash-loan fork test.
+1. M3: implement `_executeStrategy` for a single-hop, two-leg cycle.
+2. Add `minProfit`, deadline and pause; revert below the profit floor.
+3. Fork-test the full `requestFlashLoan` path (not just route simulation).
+4. Add adaptive sizing: probe at $100, expand to $1k/$5k/$10k only when the gross
+   edge justifies it.
+5. Only after M3 is green: M4 testnet/live rehearsal with the dedicated gas wallet.
 
 **Known pitfalls:**
 - Hardhat 3 is ESM-only; all TS uses ESM imports.
@@ -161,9 +183,9 @@ See `docs/LATENCY.md`.
 
 ## 7. Open questions
 
-- Which Tier B natives actually have two executable pools and enough depth?
-  Candidates: GMX, PENDLE, GRAIL, MAGIC, RDNT. Verify before enabling.
-- Is GRAIL/MAGIC liquidity sufficient at $10–100, or only headline spreads?
+- Can $5k+ sizing become viable with deeper low-fee V3 venues (Sushi V3,
+  PancakeSwap V3, Ramses)? Current pools are too shallow.
+- What gross-edge threshold should trigger adaptive large-size quoting?
 - Paid low-latency RPC? Only after M4 shows the pipeline can be profitable.
 - Aave on Arbitrum Sepolia: verify deployment + liquidity before relying on it.
 
@@ -179,3 +201,6 @@ See `docs/LATENCY.md`.
 | 2026-12-12 | WETH/USDC only in M2 | deepest/safest baseline; validate correctness first |
 | 2026-12-12 | Add Arbitrum-native markets (Tier B) before WBTC/ARB | user accepts moderate risk, avoids memecoins |
 | 2026-12-12 | No profitable WETH/USDC sample | market efficient; diversify markets in M2.5 |
+| 2026-12-12 | Final markets: WETH, GMX, ARB, WBTC | Tier B screen dropped PENDLE/GRAIL/MAGIC/RDNT; ARB/WBTC have depth |
+| 2026-12-12 | Raise pool floor to $10,000 | stale/thin pools were faking cycles |
+| 2026-12-12 | Keep default sizes $10–$400; $5k via `--sizes` only | measured $5k price impact outweighs gas savings |

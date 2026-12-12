@@ -16,12 +16,17 @@ export interface Market {
 }
 
 export interface PoolRef {
+  /** Market this pool belongs to, e.g. "ARB/USDC". */
+  marketId: string;
   venueId: string;
   venueName: string;
   kind: "v2" | "v3";
   address: Address;
   token0: Address;
   token1: Address;
+  /** Base (volatile) token metadata, denormalized for formatting. */
+  baseSymbol: string;
+  baseDecimals: number;
   /** Total swap fee in basis points (30 = 0.30%). */
   feeBps: number;
   /** Uniswap V3 fee tier in hundredths of a bip (500 = 0.05%). */
@@ -33,26 +38,28 @@ export interface PoolRef {
 export interface PoolMetrics {
   pool: PoolRef;
   tvlUsd: number;
-  /** Spot USDC per WETH derived from reserves / sqrtPriceX96. */
-  spotWethPriceUsd: number;
+  /** Spot quote (USDC) per base token derived from reserves / sqrtPriceX96. */
+  spotPriceUsd: number;
   ready: boolean;
 }
 
 export interface RankedPair {
   buy: PoolMetrics;
   sell: PoolMetrics;
-  /** Raw spot spread in bps. Positive means WETH is cheaper on `buy`. */
+  /** Raw spot spread in bps. Positive means the base is cheaper on `buy`. */
   spreadBps: number;
   /** Spot spread minus both pools' swap fees; the prefilter ranking key. */
   edgeBps: number;
 }
 
 export interface PairResult {
+  marketId: string;
   buyPool: PoolRef;
   sellPool: PoolRef;
   sizeUsd: number;
   amountIn: bigint;
-  wethOut: bigint;
+  /** Base token received from leg 1. */
+  baseOut: bigint;
   usdcOut: bigint;
   grossUsdc: bigint;
   premiumUsdc: bigint;
@@ -71,6 +78,7 @@ export interface ScanResult {
   ethPriceUsd: number;
   gasPriceWei: bigint;
   aavePremiumBps: number;
+  markets: Market[];
   pools: PoolMetrics[];
   rankedPairs: RankedPair[];
   pairs: PairResult[];

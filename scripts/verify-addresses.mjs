@@ -22,6 +22,8 @@ const ADDRESSES = {
   usdcE: "0xFF970A61A04b1cA14834A43f5dE4533eBDDB5CC8",
   weth: "0x82aF49447D8a07e3bd95BD0d56f35241523fBab1",
   arb: "0x912CE59144191C1204E64559FE8253a0e49E6548",
+  gmx: "0xfc5A1A6EB076a2C7aD06eD22C90d7E710E35ad0a",
+  wbtc: "0x2f2a2543B76A4166549F7aaB2e75Bef0aefC5B0f",
   uniswapV3Factory: "0x1F98431c8aD98523631AE4a59f267346ea31F984",
   uniswapV3Router: "0xE592427A0AEce92De3Edee1F18E0157C05861564",
   uniswapSwapRouter02: "0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45",
@@ -203,6 +205,8 @@ await checkToken("USDC (native)", ADDRESSES.usdc, "USDC", 6);
 await checkToken("USDC.e (bridged)", ADDRESSES.usdcE, "USDC", 6);
 await checkToken("WETH", ADDRESSES.weth, "WETH", 18);
 await checkToken("ARB", ADDRESSES.arb, "ARB", 18);
+await checkToken("GMX", ADDRESSES.gmx, "GMX", 18);
+await checkToken("WBTC", ADDRESSES.wbtc, "WBTC", 8);
 
 // --- Uniswap V3 ----------------------------------------------------------
 console.log("\nUniswap V3");

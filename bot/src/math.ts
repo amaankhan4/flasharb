@@ -2,6 +2,9 @@ import { parseUnits } from "viem";
 
 export const BPS = 10_000n;
 
+const PRICE_SCALE = 10n ** 18n;
+const Q192 = 1n << 192n;
+
 /** Uniswap V2 constant-product output with an integer fee in bps. */
 export function getAmountOut(
   amountIn: bigint,
@@ -58,28 +61,41 @@ export function gasCostUsdc(
 }
 
 /**
- * USDC per WETH from V2 reserves, scaled to 1e6 for ranking.
- * reserveWeth/reserveUsdc are raw token units (18/6 decimals).
+ * Quote (USDC) per base token from V2 reserves, decimal-generic.
+ * Both reserves are raw token units.
  */
-export function usdcPerWethFromReserves(
-  reserveWeth: bigint,
-  reserveUsdc: bigint,
+export function quotePerBaseFromReserves(
+  reserveBase: bigint,
+  reserveQuote: bigint,
+  baseDecimals: number,
+  quoteDecimals: number,
 ): number {
-  if (reserveWeth <= 0n || reserveUsdc <= 0n) return 0;
-  return Number((reserveUsdc * 10n ** 18n) / reserveWeth) / 1e6;
+  if (reserveBase <= 0n || reserveQuote <= 0n) return 0;
+  const numerator =
+    reserveQuote * 10n ** BigInt(baseDecimals) * PRICE_SCALE;
+  const denominator = reserveBase * 10n ** BigInt(quoteDecimals);
+  return Number(numerator / denominator) / Number(PRICE_SCALE);
 }
 
-/** USDC per WETH from a Uniswap V3 sqrtPriceX96. */
-export function usdcPerWethFromSqrtPrice(
+/**
+ * Quote (USDC) per base token from a Uniswap V3 sqrtPriceX96, decimal-generic.
+ * `sqrtPriceX96` encodes token1/token0 in raw units.
+ */
+export function quotePerBaseFromSqrtPrice(
   sqrtPriceX96: bigint,
-  wethIsToken0: boolean,
+  baseIsToken0: boolean,
+  baseDecimals: number,
+  quoteDecimals: number,
 ): number {
   if (sqrtPriceX96 <= 0n) return 0;
-  const q192 = 2n ** 192n;
   const priceX192 = sqrtPriceX96 * sqrtPriceX96;
-  const scale = 10n ** 6n;
-  const priceE6 = wethIsToken0
-    ? (priceX192 * 10n ** 12n * scale) / q192
-    : (10n ** 12n * q192 * scale) / priceX192;
-  return Number(priceE6) / Number(scale);
+  const baseScale = 10n ** BigInt(baseDecimals);
+  const quoteScale = 10n ** BigInt(quoteDecimals);
+  const numerator = baseIsToken0
+    ? priceX192 * baseScale * PRICE_SCALE
+    : Q192 * baseScale * PRICE_SCALE;
+  const denominator = baseIsToken0
+    ? Q192 * quoteScale
+    : priceX192 * quoteScale;
+  return Number(numerator / denominator) / Number(PRICE_SCALE);
 }

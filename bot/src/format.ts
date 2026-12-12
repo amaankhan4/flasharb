@@ -42,11 +42,12 @@ export function table(headers: string[], rows: string[][]): string {
 
 function poolRow(pool: PoolMetrics): string[] {
   return [
+    pool.pool.marketId,
     pool.pool.label,
     shortAddress(pool.pool.address),
     `$${formatNumber(pool.tvlUsd, 0)}`,
-    pool.spotWethPriceUsd > 0
-      ? `$${formatNumber(pool.spotWethPriceUsd, 2)}`
+    pool.spotPriceUsd > 0
+      ? `$${formatNumber(pool.spotPriceUsd, 4)}`
       : "—",
     pool.ready ? "yes" : "no",
   ];
@@ -54,9 +55,10 @@ function poolRow(pool: PoolMetrics): string[] {
 
 function pairRow(pair: PairResult): string[] {
   return [
+    pair.marketId,
     pair.buyPool.label,
     pair.sellPool.label,
-    formatUsdc(pair.amountIn, 2),
+    formatUsdc(pair.amountIn, 0),
     formatUsdc(pair.grossUsdc),
     formatUsdc(pair.costsUsdc),
     formatUsdc(pair.netUsdc),
@@ -75,19 +77,20 @@ export function printScanResult(result: ScanResult): void {
   console.log("\nPools");
   console.log(
     table(
-      ["POOL", "ADDRESS", "TVL", "SPOT", "READY"],
+      ["MARKET", "POOL", "ADDRESS", "TVL", "SPOT $", "READY"],
       result.pools.map(poolRow),
     ),
   );
 
   if (result.rankedPairs.length > 0) {
-    console.log("\nTop pairs after fees (prefilter for exact quotes)");
+    console.log("\nTop pairs after fees per market (prefilter for exact quotes)");
     console.log(
       table(
-        ["BUY", "SELL", "SPREAD", "EDGE"],
+        ["MARKET", "BUY", "SELL", "SPREAD", "EDGE"],
         result.rankedPairs
-          .slice(0, 6)
+          .slice(0, 12)
           .map((pair) => [
+            pair.buy.pool.marketId,
             pair.buy.pool.label,
             pair.sell.pool.label,
             formatBps(pair.spreadBps),
@@ -104,22 +107,27 @@ export function printScanResult(result: ScanResult): void {
   }
   console.log(
     table(
-      ["BUY", "SELL", "SIZE", "GROSS", "COSTS", "NET", "IMPACT"],
+      ["MARKET", "BUY", "SELL", "SIZE", "GROSS", "COSTS", "NET", "IMPACT"],
       result.pairs.map(pairRow),
     ),
   );
 
   const best = result.best;
   if (best) {
+    const baseAmount = formatUnits(best.baseOut, best.buyPool.baseDecimals);
     console.log("\nBest pair detail");
     console.log(
       table(
         ["ITEM", "VALUE"],
         [
+          ["market", best.marketId],
           ["buy", `${best.buyPool.label} (${shortAddress(best.buyPool.address)})`],
           ["sell", `${best.sellPool.label} (${shortAddress(best.sellPool.address)})`],
           ["size", formatUsdc(best.amountIn, 6)],
-          ["WETH out (buy)", `${formatUnits(best.wethOut, 18)} WETH`],
+          [
+            `${best.buyPool.baseSymbol} out (buy)`,
+            `${baseAmount} ${best.buyPool.baseSymbol}`,
+          ],
           ["USDC out (sell)", `${formatUnits(best.usdcOut, 6)} USDC`],
           ["gross", formatUsdc(best.grossUsdc, 6)],
           ["Aave premium", formatUsdc(-best.premiumUsdc, 6)],
@@ -154,7 +162,7 @@ export function printScanLine(result: ScanResult): void {
   const best = result.best;
   console.log(
     `[${formatTimestamp(result.blockTimestamp)}] block ${result.blockNumber}  ` +
-      `${best.buyPool.label} -> ${best.sellPool.label} @ ${formatUsdc(best.amountIn, 0)}  ` +
+      `${best.marketId} ${best.buyPool.label} -> ${best.sellPool.label} @ ${formatUsdc(best.amountIn, 0)}  ` +
       `net ${formatUsdc(best.netUsdc)}  ` +
       `${result.candidates.length} candidate(s)`,
   );

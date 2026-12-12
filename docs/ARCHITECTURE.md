@@ -1,7 +1,8 @@
 # FlashArb — Architecture
 
-**Status:** M2 complete (read-only scanner + fork route validation). M2.5 adds
-Arbitrum-native markets. Update this file whenever the design changes.
+**Status:** M2.5 complete (multi-market read-only scanner + fork route
+validation). M3 adds the on-chain strategy. Update this file whenever the design
+changes.
 
 ## 1. Overview
 
@@ -82,32 +83,35 @@ Two layers:
 
 | Module | Responsibility |
 |---|---|
-| `bot/src/config.ts` | verified addresses, venues, fee tiers, costs, scan defaults |
+| `bot/src/config.ts` | verified addresses, markets, venues, fee tiers, costs, scan defaults |
 | `bot/src/types.ts` | `Token`, `Market`, `PoolRef`, `PoolMetrics`, `PairResult`, `ScanResult` |
 | `bot/src/abis.ts` | minimal ABIs (ERC-20, V2, V3, Quoter, Multicall3, Aave) |
 | `bot/src/multicall.ts` | Multicall3 `aggregate3` batching + decode-task runner |
-| `bot/src/math.ts` | V2 output, spot output, impact, USD/gas conversion |
+| `bot/src/math.ts` | decimal-generic V2/V3 spot math, output, impact, USD/gas conversion |
 | `bot/src/costs.ts` | premium + gas + L1 + slippage accounting |
 | `bot/src/venues/types.ts` | shared `Venue` interface |
 | `bot/src/venues/v2.ts` | V2 discovery, reserves, local constant-product quotes |
 | `bot/src/venues/v3.ts` | V3 discovery, slot0/liquidity/balances, Quoter V1 calls |
-| `bot/src/venues/registry.ts` | parallel venue discovery |
-| `bot/src/scanner.ts` | ranking, exact quoting, sizing, P&L, candidates |
-| `bot/src/format.ts` | tables, USD/bps formatting, JSON |
+| `bot/src/venues/registry.ts` | one adapter per (market, venue); capped parallel discovery |
+| `bot/src/scanner.ts` | per-market ranking, exact quoting, sizing, global P&L ranking |
+| `bot/src/format.ts` | market-aware tables, USD/bps formatting, JSON |
 | `bot/src/index.ts` | CLI: one-shot, watch, historical block/range, JSON |
+| `scripts/screen-markets.mjs` | one-off token/pool/Aave diligence screen (`npm run screen:markets`) |
 
 ### Scan flow (one block)
 
-1. **Discovery** (startup): for each venue, find the market's pools via its
-   factory. Venues are discovered in parallel. Pools with no code/liquidity are
-   dropped.
+1. **Discovery** (startup): for each (market, venue) pair, find the market's
+   pools via the venue factory. One adapter exists per pair; discovery is capped
+   at 6 concurrent adapters to avoid free-tier RPC bursts. Pools with no
+   code/liquidity are dropped.
 2. **Round 1 — state + system values** (one Multicall3 call):
    - Aave ETH oracle price (8 decimals)
    - Aave flash-loan premium (`FLASHLOAN_PREMIUM_TOTAL`, confirmed 5 bps)
    - V2 reserves (`getReserves`)
    - V3 `slot0`, `liquidity`, and both token balances (for TVL)
-3. **Prefilter:** compute each pool's spot price, filter by TVL, rank ordered
-   pairs by `spot spread − both pool fees` (`edgeBps`). Keep the top N (default 6).
+3. **Prefilter:** compute each pool's spot price, filter by TVL ($10k floor),
+   rank ordered pairs **within each market** by `spot spread − both pool fees`
+   (`edgeBps`). Keep the top N (default 4) per market.
 4. **Round 2 — leg-1 quotes** (one Multicall3 call): exact `Quoter V1` quotes for
    USDC → base on V3 buy pools, for every size in the grid. V2 quotes are local.
 5. **Round 3 — leg-2 quotes** (one Multicall3 call): for each leg-1 output, exact
@@ -115,17 +119,22 @@ Two layers:
 6. **Accounting:** for each pair/size, subtract Aave premium, gas, L1 data fee,
    and a 10 bps slippage buffer from gross output. Measure price impact against
    spot. Reject candidates above 300 bps impact or below the profit threshold.
+   Keep the best net size per ordered pair, then rank all markets globally.
 
-Size grid: `$10, 25, 50, 100, 200, 400` (configurable). Loan/quote asset: native
-USDC (6 decimals). Base asset today: WETH (18 decimals).
+Size grid: `$10, 25, 50, 100, 200, 400` (configurable with `--sizes`). Loan/quote
+asset: native USDC (6 decimals). Enabled base assets: WETH (18), GMX (18),
+ARB (18), WBTC (8).
 
 ### Multi-venue design
 
 - Every DEX implements a common `Venue` interface: discovery, `stateTasks()`,
   `isReady()`, `quoteLocal()` / `quoteCall()`, `decodeQuote()`, `spotOutput()`,
-  `spotWethPriceUsd()`, `tvlUsd()`.
-- A registry loads the enabled whitelist from config; the scanner evaluates all
-  ordered venue pairs for the market.
+  `spotPriceUsd()`, `tvlUsd()`.
+- A registry creates one adapter per `(market, venue)` from the enabled whitelist;
+  the scanner evaluates all ordered venue pairs **within each market**.
+- Enabled markets: WETH/USDC, GMX/USDC, ARB/USDC, WBTC/USDC. Four venue types
+  produce 15 non-empty adapters and 27 discovered pools; 11 pools pass the $10k
+  TVL floor.
 - Execution starts with the best **2-leg cycle** (buy on A, sell on B). Three-leg
   / triangular cycles come later and must include the extra gas and fees in sizing.
 - Adding a venue = new adapter + verified addresses + tests; core scanner and
@@ -145,30 +154,48 @@ net    = gross - costs
 - V3: Quoter V1 exact quotes; concentrated liquidity handled on-chain.
 - Emit a candidate only when `net > minProfitUSD` and impact is within limits.
 
-### M2.5 — multi-market plan
+### Sizing and impact (M2.5 finding)
 
-The scanner is currently single-market (WETH/USDC). To add Arbitrum natives:
+`gross` is quoted after DEX fees. `costs` includes the 5 bps Aave premium and the
+10 bps slippage buffer, both **proportional** to notional; only gas and the L1
+data fee are fixed. At $10 the fixed costs dominate (~35 bps total hurdle); at
+$5k the hurdle is ~15 bps, but price impact on current pools adds 20–3,500 bps.
 
-1. Replace `MARKET` with a `MARKETS` registry: `{ id, base, quote, loan }`.
-   Keep native USDC as the loan/quote asset for every market.
-2. Make math decimal-generic. Today `usdToUsdc` assumes 6 decimals and
-   `usdcPerWeth*` assumes 18/6. Pass `base.decimals` / `quote.decimals` instead.
-3. Discover pools for each market; share the same venue adapters and Multicall3
-   rounds. Scan cost grows linearly with pool count, so keep the whitelist small.
-4. Rank opportunities across all markets by net USD. One flash loan per attempt.
-5. Historical-scan each market before enabling it; drop dead or thin markets.
-6. Token whitelist: only verified, standard ERC-20s with two executable pools.
-   No fee-on-transfer, rebasing, or long-tail memecoins.
+Measured at block `532610941` across $10–$10,000, the deep routes bottomed out
+at **~$100–$400**. For example, WETH 0.05% → 0.3% netted -35.9 bps at $100,
+-35.6 bps at $400, -37.6 bps at $1k and -54.0 bps at $5k; WBTC 0.05% → 0.3%
+moved from -29.7 bps at $100 to -56.8 bps at $5k. A 4 bps gross edge cannot be
+rescued by size because 15 bps of costs scale with it. Conclusion: keep the
+default ladder small; add **adaptive sizing** in M3 (probe at $100, expand to
+$1k/$5k/$10k only when the gross edge justifies it) and deeper low-fee venues
+before large-size execution.
 
-Candidate Tier B markets (to verify, not yet enabled): GMX, PENDLE, GRAIL, MAGIC,
-RDNT. Token addresses must come from official docs and be checked on-chain.
+### M2.5 — multi-market implementation (complete)
+
+1. Replaced `MARKET` with a `MARKETS` registry: `{ id, base, quote, loan }`.
+   Native USDC remains the loan/quote asset for every market.
+2. Made price/TVL math decimal-generic (USDC 6, WBTC 8, others 18); the same
+   adapters handle every market.
+3. Discovery runs per `(market, venue)` with a concurrency cap; the scanner keeps
+   the top 4 spot pairs per market and ranks final results globally by net USD.
+4. Historical-screened each market; dropped dead/thin ones. Final whitelist:
+   WETH/USDC, GMX/USDC, ARB/USDC, WBTC/USDC.
+5. Token whitelist: only verified, standard ERC-20s with at least two executable
+   pools above the $10k TVL floor. No fee-on-transfer, rebasing, or long-tail
+   memecoins.
+
+Dropped after the screen: PENDLE (one usable pool), GRAIL (~$24 max TVL), MAGIC
+(≤$5), RDNT (≤$16), LINK (one pool above $10k). See `docs/ADDRESSES.md` for the
+full table and source links.
 
 ### Simulation
 
 - `scripts/simulate-route.ts` forks Arbitrum at `FORK_BLOCK` (or latest), funds a
   Hardhat account by impersonating Aave's aUSDC reserve, and executes the exact
-  two swaps through the real routers. It compares actual output to scanner quotes.
-- Validated at block `532602587`: WETH out and USDC out matched within 0 bps.
+  two swaps for the scanner's global best market through the real routers. It
+  compares actual output to scanner quotes.
+- Validated at block `532614875`: base out and USDC out matched within **0 bps**
+  (WETH/USDC, $10).
 - Full `requestFlashLoan` simulation is blocked until M3 implements
   `_executeStrategy`; the fork route test validates the quote engine meanwhile.
 
@@ -206,17 +233,19 @@ RDNT. Token addresses must come from official docs and be checked on-chain.
 |---|---|---|
 | Unit | Solidity `.t.sol` + forge-std | access control, math, guards |
 | Integration | `test/*.ts` (`node:test` + viem) | deploy → loan → repay, atomicity |
-| Bot unit | `bot/test/*.test.ts` | V2 math, costs, pair ranking |
+| Bot unit | `bot/test/*.test.ts` | V2/V3 math, costs, cross-market ranking |
 | Quote validation | `scripts/validate-v2-quotes.mjs` | local V2 math vs real routers |
+| Market screen | `scripts/screen-markets.mjs` | token/Aave/pool/TVL diligence |
 | Fork | Hardhat fork of Arbitrum | real pool state, router execution |
 | Dry-run | bot `--dry-run` (M3) | live data, no transaction |
 | Live smoke | M4 | tiny size, capped gas |
 
 Current checks:
 - 4/4 Solidity/integration contract tests passing;
-- 11/11 bot tests passing;
+- 13/13 bot tests passing, including 8-decimal WBTC and cross-market isolation;
 - local V2 outputs match Uniswap V2 / Sushi / Camelot routers exactly;
-- fork route matches scanner quotes within 0 bps.
+- fork route matches scanner quotes within 0 bps;
+- multi-market discovery finds 27 pools across 15 adapters; 11 pass the $10k floor.
 
 ## 7. Repo map
 
@@ -229,7 +258,7 @@ test/                 TypeScript integration tests (node:test + viem)
 bot/                  off-chain bot
   src/                config, scanner, venues, math, costs, CLI
   test/               bot unit tests
-scripts/              RPC checks, address verification, quote/fork validation
+scripts/              RPC checks, address verification, market screen, quote/fork validation
 docs/                 PLAN.md, ARCHITECTURE.md, ADDRESSES.md, SETUP.md, LATENCY.md
 hardhat.config.ts     networks + compiler + Arbitrum fork
 ```

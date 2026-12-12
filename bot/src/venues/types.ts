@@ -36,8 +36,9 @@ export interface Venue {
   /** Spot output before fees, used only for price-impact measurement. */
   spotOutput(pool: PoolRef, tokenIn: string, amountIn: bigint): bigint;
 
-  /** Spot USDC per WETH, used to rank ordered pairs. */
-  spotWethPriceUsd(pool: PoolRef): number;
+  /** Spot USDC per base token, used to rank ordered pairs within a market. */
+  spotPriceUsd(pool: PoolRef): number;
 
-  tvlUsd(pool: PoolRef, ethPriceUsd: number): number;
+  /** Pool TVL in USD, valued from the pool's own spot price. */
+  tvlUsd(pool: PoolRef): number;
 }

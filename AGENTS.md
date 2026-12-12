@@ -20,9 +20,9 @@ TypeScript bot (viem). Hardhat 3, ESM, Node 24, Windows/PowerShell.
 
 ## Current milestone
 
-**M2.5 — Arbitrum-native markets.** M2 scanner + fork validation are complete.
-See `docs/PLAN.md` §4–5 for the checklist and next actions. Do not start M3 or
-mainnet work until M2.5 is green.
+**M3 — Strategy + guardrails.** M2.5 is complete: WETH/GMX/ARB/WBTC markets,
+13/13 bot tests green. See `docs/PLAN.md` §4–5 for the checklist and next
+actions. Do not start mainnet work until M3 is green.
 
 ## Project layout
 

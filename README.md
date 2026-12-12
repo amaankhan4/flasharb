@@ -3,11 +3,11 @@
 Flash-loan arbitrage bot for **Arbitrum** — Aave V3 loans + DEX swaps, built with
 Solidity, Hardhat 3, TypeScript and viem.
 
-> **Status: M2 (read-only scanner + fork validation).** Contracts and local tests
-> exist; the scanner reads live Arbitrum and simulates routes on a fork. Nothing
-> is deployed and no transaction has been sent. No profit is promised — the goal
-> is a simulated-to-be-profitable pipeline with risk capped at a dedicated gas
-> wallet.
+> **Status: M2.5 (multi-market read-only scanner + fork validation).** Contracts
+> and local tests exist; the scanner reads live Arbitrum across four markets and
+> simulates the best route on a fork. Nothing is deployed and no transaction has
+> been sent. No profit is promised — the goal is a simulated-to-be-profitable
+> pipeline with risk capped at a dedicated gas wallet.
 
 ## Docs
 
@@ -36,10 +36,13 @@ npx hardhat test
 npx tsc --noEmit
 npm run test:bot
 npm run scan
+npm run screen:markets
 ```
 
-`npm run scan` reads live Arbitrum and prints pools, exact quotes, costs and net
-P&L. It needs `ARBITRUM_RPC_URL` in `.env`, but **no wallet key**. See
+`npm run scan` reads live Arbitrum across WETH/USDC, GMX/USDC, ARB/USDC and
+WBTC/USDC, then prints pools, exact quotes, costs and net P&L. It needs
+`ARBITRUM_RPC_URL` in `.env`, but **no wallet key**. `npm run screen:markets`
+re-checks token metadata, Aave status, pool TVLs and $10 probe quotes. See
 [`docs/SETUP.md`](docs/SETUP.md) for watch/historical modes and fork simulation.
 
 ## M1 scope
@@ -63,6 +66,18 @@ Tests prove the success path, the atomic revert path, access control and callbac
 - Fork route simulation through the real routers; quotes matched execution to 0 bps.
 - Historical WETH/USDC sampling found no net-positive window — the market is
   efficient. M2.5 adds Arbitrum-native markets before on-chain execution (M3).
+
+## M2.5 scope
+
+- Four markets scanned and ranked globally by net USD: **WETH/USDC, GMX/USDC,
+  ARB/USDC, WBTC/USDC**. Native USDC is the loan and quote asset for all four.
+- Tier B screen (`npm run screen:markets`) dropped PENDLE (one usable pool),
+  GRAIL/MAGIC/RDNT (dead/thin); ARB and WBTC supply the second deep leg.
+- Decimal-generic math (WBTC 8 decimals); $10,000 pool TVL floor.
+- 27 pools discovered across 15 (market, venue) adapters; 11 pass the floor.
+- 50-sample historical screen: zero net-positive candidates in any market.
+- Large-size test ($1k–$10k): deep routes bottom out at ~$100–$400; $5k loses to
+  price impact. See `docs/ARCHITECTURE.md` §3 "Sizing and impact".
 
 ## Safety rules
 

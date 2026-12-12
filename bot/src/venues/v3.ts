@@ -8,7 +8,7 @@ import { erc20Abi, quoterV1Abi, v3FactoryAbi, v3PoolAbi } from "../abis.ts";
 import type { V3VenueConfig } from "../config.ts";
 import { addressKey, call3, sameAddress } from "../multicall.ts";
 import type { Call3, DecodeTask } from "../multicall.ts";
-import { usdcPerWethFromSqrtPrice } from "../math.ts";
+import { quotePerBaseFromSqrtPrice } from "../math.ts";
 import type { Market, PoolRef } from "../types.ts";
 import type { Venue } from "./types.ts";
 
@@ -104,12 +104,15 @@ export class V3Venue implements Venue {
 
       const feeTier = Number(pool.actualFee);
       this.pools.push({
+        marketId: market.id,
         venueId: this.id,
         venueName: this.name,
         kind: "v3",
         address: getAddress(pool.address),
         token0: getAddress(pool.token0),
         token1: getAddress(pool.token1),
+        baseSymbol: market.base.symbol,
+        baseDecimals: market.base.decimals,
         feeBps: Math.round(feeTier / 100),
         feeTier,
         label: `${this.name} ${feeLabel(feeTier)}`,
@@ -249,7 +252,13 @@ export class V3Venue implements Venue {
       encodeFunctionData({
         abi: quoterV1Abi,
         functionName: "quoteExactInputSingle",
-        args: [tokenIn as `0x${string}`, tokenOut as `0x${string}`, pool.feeTier, amountIn, 0n],
+        args: [
+          tokenIn as `0x${string}`,
+          tokenOut as `0x${string}`,
+          pool.feeTier,
+          amountIn,
+          0n,
+        ],
       }),
     );
   }
@@ -265,31 +274,33 @@ export class V3Venue implements Venue {
   spotOutput(pool: PoolRef, tokenIn: string, amountIn: bigint): bigint {
     const state = this.state.get(addressKey(pool.address));
     if (!state?.ready || state.sqrtPriceX96 === 0n) return 0n;
-    const q192 = 2n ** 192n;
     const priceX192 = state.sqrtPriceX96 * state.sqrtPriceX96;
     return sameAddress(tokenIn, pool.token0)
-      ? (amountIn * priceX192) / q192
-      : (amountIn * q192) / priceX192;
+      ? (amountIn * priceX192) / (1n << 192n)
+      : (amountIn * (1n << 192n)) / priceX192;
   }
 
-  spotWethPriceUsd(pool: PoolRef): number {
+  spotPriceUsd(pool: PoolRef): number {
     const state = this.state.get(addressKey(pool.address));
     if (!state?.ready) return 0;
-    return usdcPerWethFromSqrtPrice(
+    return quotePerBaseFromSqrtPrice(
       state.sqrtPriceX96,
       sameAddress(pool.token0, this.market.base.address),
+      this.market.base.decimals,
+      this.market.quote.decimals,
     );
   }
 
-  tvlUsd(pool: PoolRef, ethPriceUsd: number): number {
+  tvlUsd(pool: PoolRef): number {
     const state = this.state.get(addressKey(pool.address));
     if (!state?.ready) return 0;
-    const wethIsToken0 = sameAddress(pool.token0, this.market.base.address);
-    const wethBalance = wethIsToken0 ? state.balance0 : state.balance1;
-    const usdcBalance = wethIsToken0 ? state.balance1 : state.balance0;
+    const baseIsToken0 = sameAddress(pool.token0, this.market.base.address);
+    const baseBalance = baseIsToken0 ? state.balance0 : state.balance1;
+    const quoteBalance = baseIsToken0 ? state.balance1 : state.balance0;
+    const spotPrice = this.spotPriceUsd(pool);
     return (
-      Number(usdcBalance) / 1e6 +
-      (Number(wethBalance) / 1e18) * ethPriceUsd
+      Number(quoteBalance) / 10 ** this.market.quote.decimals +
+      (Number(baseBalance) / 10 ** this.market.base.decimals) * spotPrice
     );
   }
 }

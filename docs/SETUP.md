@@ -96,16 +96,18 @@ fine for M2 scanning, but too slow for competitive execution — revisit in M4/M
 ## 6. Run the scanner (read-only, no key needed)
 
 ```powershell
-npm run scan                                  # one live scan
+npm run scan                                  # one live scan (4 markets)
 npm run scan -- --watch                       # poll the latest block
 npm run scan -- --block 532500000             # historical block
 npm run scan -- --blocks 200 --step 10        # sample a block range
-npm run scan -- --sizes 10,50,100 --top 6     # override size grid / pair count
+npm run scan -- --sizes 100,1000,5000 --top 4 # override size grid / pair count
 npm run scan -- --json                        # machine-readable output
+npm run screen:markets                        # token/pool/Aave diligence screen
 ```
 
-Warm scan time is ~0.6 s; the first one-shot run takes ~3.7 s including Node/viem
-startup and pool discovery. `--watch` reuses the client and discovered pools.
+Warm scan time is ~0.6 s per block; the first one-shot multi-market run takes
+~4.4 s direct / ~5.4 s via npm including Node/viem startup and discovery of
+15 (market, venue) adapters. `--watch` reuses the client and discovered pools.
 
 The scanner is read-only: it never signs or sends a transaction.
 
@@ -120,7 +122,7 @@ node --env-file=.env scripts/validate-v2-quotes.mjs
 Fork simulation of the best scanner route through the real Uniswap routers:
 
 ```powershell
-$env:FORK_BLOCK='532602587'
+$env:FORK_BLOCK='532614875'
 npx hardhat run --network hardhatArbitrum --no-compile scripts/simulate-route.ts
 ```
 
@@ -137,6 +139,7 @@ npx hardhat test
 npx tsc --noEmit
 npm run test:bot
 npm run verify:addresses   # re-check Aave/tokens/DEX addresses on-chain
+npm run screen:markets     # re-check token/pool TVLs and probe quotes
 npm run bench:rpc          # warm RPC latency (p50/p95)
 ```
 

@@ -2,7 +2,6 @@ import {
   decodeAbiParameters,
   encodeFunctionData,
   getAddress,
-  type Address,
   type PublicClient,
 } from "viem";
 import { v2FactoryAbi, v2PairAbi } from "../abis.ts";
@@ -11,8 +10,8 @@ import { call3, sameAddress, addressKey } from "../multicall.ts";
 import type { DecodeTask } from "../multicall.ts";
 import {
   getAmountOut,
+  quotePerBaseFromReserves,
   spotOutput,
-  usdcPerWethFromReserves,
 } from "../math.ts";
 import type { Market, PoolRef } from "../types.ts";
 import type { Venue } from "./types.ts";
@@ -67,17 +66,24 @@ export class V2Venue implements Venue {
       }),
     ]);
 
-    const hasBase = sameAddress(token0, market.base.address) || sameAddress(token1, market.base.address);
-    const hasQuote = sameAddress(token0, market.quote.address) || sameAddress(token1, market.quote.address);
+    const hasBase =
+      sameAddress(token0, market.base.address) ||
+      sameAddress(token1, market.base.address);
+    const hasQuote =
+      sameAddress(token0, market.quote.address) ||
+      sameAddress(token1, market.quote.address);
     if (!hasBase || !hasQuote) return;
 
     this.pools.push({
+      marketId: market.id,
       venueId: this.id,
       venueName: this.name,
       kind: "v2",
       address: getAddress(pair),
       token0: getAddress(token0),
       token1: getAddress(token1),
+      baseSymbol: market.base.symbol,
+      baseDecimals: market.base.decimals,
       feeBps: this.config.feeBps,
       label: this.name,
     });
@@ -141,20 +147,25 @@ export class V2Venue implements Venue {
     return spotOutput(amountIn, reserveIn, reserveOut);
   }
 
-  spotWethPriceUsd(pool: PoolRef): number {
+  spotPriceUsd(pool: PoolRef): number {
     const state = this.state.get(addressKey(pool.address));
     if (!state?.ready) return 0;
-    const wethIsToken0 = sameAddress(pool.token0, this.market.base.address);
-    const reserveWeth = wethIsToken0 ? state.reserve0 : state.reserve1;
-    const reserveUsdc = wethIsToken0 ? state.reserve1 : state.reserve0;
-    return usdcPerWethFromReserves(reserveWeth, reserveUsdc);
+    const baseIsToken0 = sameAddress(pool.token0, this.market.base.address);
+    const reserveBase = baseIsToken0 ? state.reserve0 : state.reserve1;
+    const reserveQuote = baseIsToken0 ? state.reserve1 : state.reserve0;
+    return quotePerBaseFromReserves(
+      reserveBase,
+      reserveQuote,
+      this.market.base.decimals,
+      this.market.quote.decimals,
+    );
   }
 
-  tvlUsd(pool: PoolRef, _ethPriceUsd: number): number {
+  tvlUsd(pool: PoolRef): number {
     const state = this.state.get(addressKey(pool.address));
     if (!state?.ready) return 0;
-    const wethIsToken0 = sameAddress(pool.token0, this.market.base.address);
-    const reserveUsdc = wethIsToken0 ? state.reserve1 : state.reserve0;
-    return (2 * Number(reserveUsdc)) / 1e6;
+    const baseIsToken0 = sameAddress(pool.token0, this.market.base.address);
+    const reserveQuote = baseIsToken0 ? state.reserve1 : state.reserve0;
+    return (2 * Number(reserveQuote)) / 10 ** this.market.quote.decimals;
   }
 }

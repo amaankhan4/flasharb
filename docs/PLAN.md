@@ -51,7 +51,7 @@ fees, slippage, gas), with risk capped at a small dedicated gas wallet.
 - [x] Tests: repayment success, atomic revert, access control, callback origin
 - [x] Build + tests green (`npx hardhat build`, `npx hardhat test`, `npx tsc --noEmit`)
 - [x] Arbitrum networks added to `hardhat.config.ts`
-- [ ] Initial git commit
+- [x] Initial git commit (`90f0a3f`)
 
 **Acceptance:** a testnet/local flash loan borrows and repays in one transaction,
 and a failing repayment reverts the whole transaction (proven by tests).
@@ -93,8 +93,8 @@ sample cleanup. Verified on 2026-12-12: solc 0.8.39 compile OK, 4/4 node:test
 tests passing, `tsc --noEmit` clean.
 
 **Next actions (in order):**
-1. Commit the green baseline to git (initial commit).
-2. Start M2: verify Arbitrum addresses (see `docs/ADDRESSES.md`), build scanner.
+1. Start M2: verify Arbitrum addresses (see `docs/ADDRESSES.md`), build scanner.
+2. Choose the second DEX after a liquidity check (open question §7).
 
 **Known pitfalls:**
 - Hardhat 3 is ESM-only; all TS uses ESM imports.

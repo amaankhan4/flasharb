@@ -74,6 +74,24 @@ Verdict: if risk must be raised, 5% risk / ≤10× is the empirical sweet spot;
 20× is strictly worse. Neither reaches a *steady* 10%/month — geometric
 average at 10× is ≈2.7–3.4%/month with −50% drawdown excursions.
 
+## Altcoin universe (36 symbols, same rule)
+
+Expanded run over liquid alts listed on Binance USD-M today (3y window;
+newer listings shorter). Independent $100/symbol accounts:
+
+| Config | Positive | Median | Equal-weight $3,600 → | Top | Bottom |
+|---|---|---|---|---|---|
+| 2% risk, ≤5× | 30/36 (83%) | +48% | $6,067 (+68.5%, ≈19%/yr) | WLD +266%, ALGO +242%, THETA +213% | ETC −32%, FIL −29%, LTC −23% |
+| 5% risk, ≤10× | 26/36 (72%) | +94% | $10,564 (+193%, ≈43%/yr) | WLD +966%, ALGO +696%, SEI +674% | ETC −69%, FIL −67%, LTC −60% |
+
+Caveats: (1) **survivorship bias** — the universe is alts liquid *today*;
+delisted/dead coins are excluded, inflating results. (2) Several top
+performers listed mid-window (WLD/ENA/SEI) riding listing trends. (3)
+Independent per-symbol accounts overstate a single shared-margin portfolio
+(alts crash together). (4) Aggressive-config drawdowns reach 80–90% on the
+losers. The base-config breadth (83% positive) is the more trustworthy signal:
+trend-following had a broad edge in 2023–2026 regimes.
+
 ## Next step if pursued
 
 1. Forward-paper runner on Binance testnet (same rule, live 4h closes,

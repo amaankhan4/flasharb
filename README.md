@@ -195,6 +195,9 @@ hardhat.config.ts Arbitrum + fork networks
   P&L ledger) — only if a profitable window is actually detected.
 - **M5 candidates:** Ramses venue adapter, triangular (3-leg) routes, USDT
   pairs, Sushi V3 aggregator routing, paid low-latency RPC.
+- **Separate research:** delta-neutral funding/basis scanner + backtester
+  (`npm run funding:scan`, see [`docs/FUNDING.md`](docs/FUNDING.md)) — paper
+  mode; majors currently below the fee hurdle, edge needs ≥ $1–2k capital.
 
 ## 📄 License
 

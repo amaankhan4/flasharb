@@ -16,7 +16,8 @@
     "screen:markets": "node --env-file=.env scripts/screen-markets.mjs",
     "probe:venues": "node --env-file=.env scripts/probe-venues.mjs",
     "simulate:route": "hardhat run --network hardhatArbitrum --no-compile scripts/simulate-route.ts",
-    "test:fork": "hardhat run --network hardhatArbitrum --no-compile scripts/fork-flashloan-test.ts"
+    "test:fork": "hardhat run --network hardhatArbitrum --no-compile scripts/fork-flashloan-test.ts",
+    "funding:scan": "node scripts/funding-scan.mjs"
   },
   "devDependencies": {
     "@nomicfoundation/hardhat-ignition": "^3.1.11",

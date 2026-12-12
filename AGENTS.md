@@ -27,7 +27,7 @@ next actions. Do not start M2 work until the M1 checks are green.
 ```
 contracts/        Solidity source files (*.sol) and unit tests (*.t.sol)
 test/             TypeScript integration tests (node:test + viem)
-docs/             PLAN.md, ARCHITECTURE.md, SETUP.md, ADDRESSES.md
+docs/             PLAN.md, ARCHITECTURE.md, SETUP.md, ADDRESSES.md, LATENCY.md
 bot/              off-chain bot (M2+)
 hardhat.config.ts
 ```

@@ -4,7 +4,9 @@
   "type": "module",
   "scripts": {
     "check:rpc": "node --env-file=.env scripts/check-rpc.mjs",
-    "check:rpc:sepolia": "node --env-file=.env scripts/check-rpc.mjs --sepolia"
+    "check:rpc:sepolia": "node --env-file=.env scripts/check-rpc.mjs --sepolia",
+    "verify:addresses": "node --env-file=.env scripts/verify-addresses.mjs",
+    "bench:rpc": "node --env-file=.env scripts/bench-rpc.mjs"
   },
   "devDependencies": {
     "@nomicfoundation/hardhat-ignition": "^3.1.11",

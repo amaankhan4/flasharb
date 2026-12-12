@@ -57,8 +57,10 @@ fees, slippage, gas), with risk capped at a small dedicated gas wallet.
 and a failing repayment reverts the whole transaction (proven by tests).
 
 ### M2 — Scanner + simulation
+- [x] Verify core addresses from official docs + on-chain checks (`docs/ADDRESSES.md`)
 - [ ] Config module: RPC URLs, verified addresses, thresholds
 - [ ] Venue adapters + registry; pool watcher for the initial whitelist (3+ venues)
+- [ ] Multicall3 batch reader for pool state (one RPC call per block)
 - [ ] Spread detector + optimal-size calculation (fee/slippage aware)
 - [ ] Read-only CLI: scan live Arbitrum, print candidates + estimated net profit
 - [ ] Fork simulation of at least one real historical opportunity
@@ -94,6 +96,15 @@ tests passing, `tsc --noEmit` clean.
 **RPC configured:** Arbitrum One + Arbitrum Sepolia URLs in `.env`, both verified
 with `scripts/check-rpc.mjs` (chain IDs 42161 / 421614). Gas ~0.02 gwei.
 No wallet key set yet (not needed until M4).
+
+**Addresses verified (2026-12-12):** Aave V3 Pool (0.05% premium confirmed on-chain),
+USDC/USDC.e/WETH/ARB, Uniswap V3 Factory + SwapRouter + SwapRouter02 + Quoter,
+Camelot V2 Router/Factory and V3 SwapRouter, Multicall3. Details in
+`docs/ADDRESSES.md`, reproducible with `npm run verify:addresses`.
+
+**Latency baseline (2026-12-12):** Alchemy free tier warm p50 ~102 ms / p95 ~164 ms;
+public endpoint ~389 ms p50. See `docs/LATENCY.md`. Next optimization: Multicall3
+batching + one long-lived client.
 
 **Next actions (in order):**
 1. Start M2: verify Arbitrum addresses (see `docs/ADDRESSES.md`), build scanner.

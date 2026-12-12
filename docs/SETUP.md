@@ -100,7 +100,12 @@ npm install
 npx hardhat build
 npx hardhat test
 npx tsc --noEmit
+npm run verify:addresses   # re-check Aave/tokens/DEX addresses on-chain
+npm run bench:rpc          # warm RPC latency (p50/p95)
 ```
+
+`verify:addresses` should end with `All checks passed.` If an address ever fails,
+stop and update `docs/ADDRESSES.md` before running the bot.
 
 ## Troubleshooting
 

@@ -93,13 +93,49 @@ fine for M2 scanning, but too slow for competitive execution — revisit in M4/M
 - Testnet first: use an Arbitrum Sepolia faucet to rehearse M4.
 - Never reuse your main wallet, and never keep savings in the bot wallet.
 
-## 5. Sanity checks
+## 6. Run the scanner (read-only, no key needed)
+
+```powershell
+npm run scan                                  # one live scan
+npm run scan -- --watch                       # poll the latest block
+npm run scan -- --block 532500000             # historical block
+npm run scan -- --blocks 200 --step 10        # sample a block range
+npm run scan -- --sizes 10,50,100 --top 6     # override size grid / pair count
+npm run scan -- --json                        # machine-readable output
+```
+
+Warm scan time is ~0.6 s; the first one-shot run takes ~3.7 s including Node/viem
+startup and pool discovery. `--watch` reuses the client and discovered pools.
+
+The scanner is read-only: it never signs or sends a transaction.
+
+## 7. Validate quotes and simulate a route
+
+Local V2 math vs the real routers:
+
+```powershell
+node --env-file=.env scripts/validate-v2-quotes.mjs
+```
+
+Fork simulation of the best scanner route through the real Uniswap routers:
+
+```powershell
+$env:FORK_BLOCK='532602587'
+npx hardhat run --network hardhatArbitrum --no-compile scripts/simulate-route.ts
+```
+
+`FORK_BLOCK` is optional; without it the fork uses the latest block. The script
+impersonates Aave's aUSDC reserve on the fork and funds a throwaway Hardhat
+account. It does **not** send anything to mainnet.
+
+## 8. Sanity checks
 
 ```powershell
 npm install
 npx hardhat build
 npx hardhat test
 npx tsc --noEmit
+npm run test:bot
 npm run verify:addresses   # re-check Aave/tokens/DEX addresses on-chain
 npm run bench:rpc          # warm RPC latency (p50/p95)
 ```

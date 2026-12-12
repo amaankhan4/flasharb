@@ -15,12 +15,14 @@ TypeScript bot (viem). Hardhat 3, ESM, Node 24, Windows/PowerShell.
 - Simulate every transaction before sending; the executor must not hold funds at rest.
 - Keep docs current: status → `docs/PLAN.md`; design → `docs/ARCHITECTURE.md`;
   addresses → `docs/ADDRESSES.md`.
-- Run `npx hardhat build && npx hardhat test && npx tsc --noEmit` before claiming a task is done.
+- Run `npx hardhat build && npx hardhat test && npx tsc --noEmit && npm run test:bot`
+  before claiming a task is done.
 
 ## Current milestone
 
-**M1 — flash-loan mechanics.** See `docs/PLAN.md` §4–5 for the checklist and
-next actions. Do not start M2 work until the M1 checks are green.
+**M2.5 — Arbitrum-native markets.** M2 scanner + fork validation are complete.
+See `docs/PLAN.md` §4–5 for the checklist and next actions. Do not start M3 or
+mainnet work until M2.5 is green.
 
 ## Project layout
 

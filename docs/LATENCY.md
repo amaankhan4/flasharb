@@ -20,6 +20,33 @@ Command: `npm run bench:rpc` (see `scripts/bench-rpc.mjs`).
   step, not blind retries.
 - `llamarpc` was unreachable from this network — don't rely on it.
 
+## M2 scanner latency (measured 2026-12-12)
+
+Warm runs, same machine, Alchemy endpoint, one long-lived client:
+
+| Phase | Time |
+|---|---|
+| One-shot CLI, cold start → exit | ~3.7 s direct, ~4.9 s via npm |
+| — `viem` module load / `tsx` startup | ~1.7 s |
+| — chain ID check | ~0.5 s |
+| — parallel venue discovery (4 venues, 7 pools) | ~0.8 s |
+| — one scan (block + 3 Multicall3 rounds + accounting) | ~0.6 s |
+| `--watch` per subsequent scan (reuses client + pools) | ~0.6 s |
+| Historical replay, per sampled block (warm) | ~0.6 s |
+
+Notes:
+
+- Importing `viem/chains` adds ~3 s under `tsx` because it loads every chain
+  definition. The read-only CLI omits it and checks `eth_chainId` explicitly.
+  Do not reintroduce `viem/chains` into the hot path.
+- Venue discovery is parallelised across adapters; V2 discovery is 2 RTT per
+  venue, V3 is 2 RTT total for all fee tiers.
+- `process.exit` is required after a one-shot scan because viem's keep-alive
+  sockets otherwise keep Node alive for several seconds.
+- One scan = **3 Multicall3 round-trips** total, independent of pool count,
+  plus one block + gas-price read. Adding markets increases calldata size, not
+  round-trips, until the multicall becomes very large.
+
 ## Improvement plan (ordered)
 
 1. **Single long-lived viem client** with keep-alive (default in Node/undici).

@@ -3,9 +3,11 @@
 Flash-loan arbitrage bot for **Arbitrum** — Aave V3 loans + DEX swaps, built with
 Solidity, Hardhat 3, TypeScript and viem.
 
-> **Status: M1 (mechanics).** Contracts and local tests exist; not yet deployed
-> anywhere. No profit is promised — the goal is a simulated-to-be-profitable
-> pipeline with risk capped at a dedicated gas wallet.
+> **Status: M2 (read-only scanner + fork validation).** Contracts and local tests
+> exist; the scanner reads live Arbitrum and simulates routes on a fork. Nothing
+> is deployed and no transaction has been sent. No profit is promised — the goal
+> is a simulated-to-be-profitable pipeline with risk capped at a dedicated gas
+> wallet.
 
 ## Docs
 
@@ -32,7 +34,13 @@ npm install
 npx hardhat build
 npx hardhat test
 npx tsc --noEmit
+npm run test:bot
+npm run scan
 ```
+
+`npm run scan` reads live Arbitrum and prints pools, exact quotes, costs and net
+P&L. It needs `ARBITRUM_RPC_URL` in `.env`, but **no wallet key**. See
+[`docs/SETUP.md`](docs/SETUP.md) for watch/historical modes and fork simulation.
 
 ## M1 scope
 
@@ -45,6 +53,16 @@ npx tsc --noEmit
 5. pool pulls repayment; any failure reverts the whole transaction.
 
 Tests prove the success path, the atomic revert path, access control and callback origin.
+
+## M2 scope
+
+- Multi-venue scanner: Uniswap V3, Uniswap V2, SushiSwap V2, Camelot V2.
+- Exact quotes: V2 constant-product locally, V3 via Quoter V1 through Multicall3.
+- Size grid + full cost accounting: Aave premium, gas, L1 data fee, slippage.
+- Read-only CLI: live, watch, historical block/range, JSON.
+- Fork route simulation through the real routers; quotes matched execution to 0 bps.
+- Historical WETH/USDC sampling found no net-positive window — the market is
+  efficient. M2.5 adds Arbitrum-native markets before on-chain execution (M3).
 
 ## Safety rules
 

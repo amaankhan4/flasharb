@@ -156,11 +156,19 @@ $10k).
 - Live scan found + fixed a trap: zero-liquidity V3 pools with garbage sqrt
   prices faked huge TVL/spreads. Pools with `liquidity == 0` are never ready
   now (regression test included).
-- Dense sampling (`npm run scan:dense`, step 50 over 100k blocks, paced 300 ms):
-  an early aborted run saw **1 positive-gross event** in its first ~400 scans.
-  A paced rerun with all six venues is in progress; results to be recorded here.
-  Note: Alchemy free tier 429s under sustained parallel load — keep scans paced
-  and sequential.
+- Dense sampling (`npm run scan:dense`, step 50 over 100k blocks, paced 300 ms,
+  blocks `532526321..532626320`): 2,000 scans, 0 failed, **0 net-positive
+  candidates**. 21 positive-gross events, all at $10: 20× WETH (best +2.47 bps)
+  and 1× ARB Pancake→Uniswap (+15.93 bps at block `532580221`, still -$0.019 net;
+  at $100 that block is already -321 bps gross — a micro-size artifact). Best
+  gross per market: WETH +2.47, ARB +15.93, WBTC -2.39, GMX -42.07 bps.
+- Large-size curves with the new venues (block `532634793`): unchanged
+  conclusion — optimum ~$100–$400; $5k/$10k lose everywhere (e.g. WETH best
+  $5k route -6,973 bps net via the thin Pancake 0.01% leg; WBTC $5k -68 bps).
+- Fork simulation at block `532636035` (UniV3 buy → PancakeSwap sell) matched
+  scanner quotes to **0 bps**.
+- Note: Alchemy free tier 429s under sustained parallel load — keep scans paced
+  and sequential (discovery bursts included).
 - CLI: `npm run scan`, `--watch`, `--block`, `--blocks`, `--step`, `--sizes`,
   `--top`, `--json`. One-shot multi-market scan: ~4.4 s direct / ~5.4 s via npm;
   ~0.6 s per additional historical scan.

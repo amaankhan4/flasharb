@@ -176,7 +176,11 @@ default ladder small; add **adaptive sizing** in M3 (probe at $100, expand to
 $1k/$5k/$10k only when the gross edge justifies it) and deeper low-fee venues
 before large-size execution. Confirmed at block `532620639` with a 50-snapshot
 per-size history (`$100/$1k/$5k/$10k`): zero positive-gross quotes in all four
-markets at any size.
+markets at any size. A denser 2,000-scan run (step 50 over 100k blocks, all six
+venues) found 21 positive-gross events — every one at $10, best +15.93 bps
+(ARB), all net-negative; that ARB block is -321 bps gross already at $100.
+New-venue size curves at block `532634793` show the same shape: ~$100–$400
+optimum, $5k worse everywhere.
 
 ### M2.5 — multi-market implementation (complete)
 

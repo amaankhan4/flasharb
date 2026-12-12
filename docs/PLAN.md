@@ -37,7 +37,7 @@ fees, slippage, gas), with risk capped at a small dedicated gas wallet.
 | Contract toolchain | Solidity 0.8.39, Hardhat 3 | native Windows, viem integration |
 | Bot language | TypeScript (ESM, Node 24), `viem` | fast iteration; Rust deferred |
 | Tests | `node:test` + viem; forge-std where useful | official Hardhat 3 template |
-| DEXes (initial) | Uniswap V3 + one Arbitrum-native DEX (TBD) | liquidity + docs; verify addresses |
+| DEX venues | **Multi-venue scanner from day one**; initial whitelist: Uniswap V3 + 2 Arbitrum-native DEXes (Camelot, Sushi/Ramses — final pick in M2) | shared adapter interface; execution uses the best 2-leg pair, triangular cycles later |
 | AI role | dev/analysis assistant, **not** in the execution loop | latency and determinism |
 | Rust | deferred to M5+ | network latency is the bottleneck, not runtime |
 | Foundry | not used yet (not installed) | Hardhat 3 covers compile/test/fork on Windows |
@@ -58,7 +58,7 @@ and a failing repayment reverts the whole transaction (proven by tests).
 
 ### M2 — Scanner + simulation
 - [ ] Config module: RPC URLs, verified addresses, thresholds
-- [ ] Pool watcher for 2 DEXes (Uniswap V3 + X)
+- [ ] Venue adapters + registry; pool watcher for the initial whitelist (3+ venues)
 - [ ] Spread detector + optimal-size calculation (fee/slippage aware)
 - [ ] Read-only CLI: scan live Arbitrum, print candidates + estimated net profit
 - [ ] Fork simulation of at least one real historical opportunity
@@ -114,8 +114,9 @@ tests passing, `tsc --noEmit` clean.
 
 ## 7. Open questions
 
-- Which second DEX on Arbitrum? (Camelot vs Sushi vs Ramses) — decide in M2
-  after checking liquidity and router interfaces.
+- Final initial venue whitelist (target 3–4): Uniswap V3 + Camelot + Sushi/Ramses.
+  Decide in M2 after liquidity/interface checks. The scanner supports N venues;
+  only whitelisted venues can go live.
 - Paid low-latency RPC? Only after M4 shows the pipeline can be profitable.
 - Aave on Arbitrum Sepolia: verify deployment + liquidity before relying on it.
 

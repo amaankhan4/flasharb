@@ -81,6 +81,7 @@ Two layers:
 
 | Module | Responsibility |
 |---|---|
+| `bot/src/venues/` | venue adapters + registry (Uniswap V3, Camelot, Sushi, ...) |
 | `bot/src/config.ts` | env, chain config, verified addresses, thresholds |
 | `bot/src/pools.ts` | pool metadata and state readers (reserves, sqrtPriceX96, tick) |
 | `bot/src/scanner.ts` | poll prices, detect spreads, emit candidates |
@@ -89,6 +90,17 @@ Two layers:
 | `bot/src/submit.ts` | nonce/gas management, submit, parse receipt |
 | `bot/src/logger.ts` | structured JSON logs + P&L ledger |
 | `bot/src/index.ts` | wiring + CLI (`--dry-run`, `--once`, `--min-profit`) |
+
+### Multi-venue design (N venues)
+
+- Every DEX implements a common `VenueAdapter` interface: pool discovery,
+  `readState()`, `quote(amountIn, path)`, `encodeSwap(...)`.
+- A registry loads the **enabled whitelist** from config; the scanner evaluates
+  all venue pairs (and later multi-hop cycles) for spreads.
+- Execution starts with the best **2-leg cycle** (buy on A, sell on B). Three-leg
+  / triangular cycles come later and must include the extra gas and fees in sizing.
+- Adding a venue = new adapter + verified addresses + tests; core scanner and
+  executor stay unchanged. Only whitelisted tokens and venues are enabled.
 
 ### Opportunity math (initial)
 

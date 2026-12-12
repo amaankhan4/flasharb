@@ -10,5 +10,8 @@
     "hardhat": "^3.25.0",
     "typescript": "~6.0.3",
     "viem": "^2.58.13"
+  },
+  "dependencies": {
+    "dotenv": "^18.0.10"
   }
 }

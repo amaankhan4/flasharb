@@ -11,6 +11,7 @@ Solidity, Hardhat 3, TypeScript and viem.
 
 - [`docs/PLAN.md`](docs/PLAN.md) — roadmap, status, decisions, next actions **(read first)**
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — system design, invariants, threat model
+- [`docs/SETUP.md`](docs/SETUP.md) — RPC, environment and wallet setup
 - [`docs/ADDRESSES.md`](docs/ADDRESSES.md) — verified external addresses (to be filled in M2)
 
 ## Stack

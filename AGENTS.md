@@ -20,9 +20,10 @@ TypeScript bot (viem). Hardhat 3, ESM, Node 24, Windows/PowerShell.
 
 ## Current milestone
 
-**M3 — Strategy + guardrails.** M2.5 is complete: WETH/GMX/ARB/WBTC markets,
-13/13 bot tests green. See `docs/PLAN.md` §4–5 for the checklist and next
-actions. Do not start mainnet work until M3 is green.
+**M4 — Tiny live run (blocked).** M3 is complete: executor strategy + guards,
+10/10 contract tests, 21/21 bot tests, full flash-loan fork test green. Do NOT
+start mainnet work without explicit user approval (evidence so far: 0
+net-positive candidates in 2,000 dense scans). See `docs/PLAN.md` §4–5.
 
 ## Project layout
 

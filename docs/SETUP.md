@@ -130,6 +130,21 @@ npx hardhat run --network hardhatArbitrum --no-compile scripts/simulate-route.ts
 impersonates Aave's aUSDC reserve on the fork and funds a throwaway Hardhat
 account. It does **not** send anything to mainnet.
 
+Full flash-loan fork test (M3: real Aave loan through the executor strategy):
+
+```powershell
+npm run test:fork
+```
+
+Deploy rehearsal on the fork (prints address + Arbiscan verify instructions):
+
+```powershell
+npx hardhat run --network hardhatArbitrum scripts/deploy-executor.ts
+```
+
+Live deploys (`--network arbitrumOne`) refuse to run without
+`DEPLOY_CONFIRM=yes` — never deploy to mainnet without explicit approval.
+
 ## 8. Sanity checks
 
 ```powershell

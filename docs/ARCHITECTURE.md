@@ -1,8 +1,8 @@
 # FlashArb — Architecture
 
-**Status:** M2.5 complete (multi-market read-only scanner + fork route
-validation). M3 adds the on-chain strategy. Update this file whenever the design
-changes.
+**Status:** M3 complete (on-chain two-leg strategy + guardrails + full
+flash-loan fork test). M4 (live run) is blocked on evidence and explicit user
+approval. Update this file whenever the design changes.
 
 ## 1. Overview
 
@@ -43,10 +43,12 @@ Two layers:
 
 | File | Purpose |
 |---|---|
-| `contracts/FlashArbExecutor.sol` | Aave V3 receiver; owner-only entry; non-reentrant; rescue |
+| `contracts/FlashArbExecutor.sol` | Aave V3 receiver; two-leg strategy; `minProfit`/deadline/pause guards; rescue |
 | `contracts/interfaces/IFlashLoan.sol` | Minimal `IERC20`, `IAavePool`, `IFlashLoanReceiver` |
+| `contracts/interfaces/IDexRouters.sol` | Minimal V3 `exactInputSingle` + V2 `swapExactTokensForTokens` surfaces |
 | `contracts/mocks/MockERC20.sol` | Test token with open minting (never for production) |
 | `contracts/mocks/MockAavePool.sol` | Test pool enforcing same-tx repayment |
+| `contracts/mocks/MockV3Router.sol` / `MockV2Router.sol` | Rate-configurable test routers |
 
 ### Aave `flashLoanSimple` flow
 
@@ -54,8 +56,14 @@ Two layers:
 2. Executor calls `pool.flashLoanSimple(address(this), asset, amount, params, 0)`.
 3. Aave transfers `amount` to the executor and calls
    `executeOperation(asset, amount, premium, initiator = executor, params)`.
-4. `_executeStrategy` performs swaps; it must leave at least
-   `amount + premium` of `asset` on the executor.
+4. `_executeStrategy` (M3) executes the two-leg cycle encoded in `params`
+   (`StrategyParams`: base token, buy/sell routers + V3 fees or V2 flags,
+   `minProfit`, `deadline`; bot encoder in `bot/src/executor-params.ts`).
+   Exact per-swap approvals only; output measured by balance delta. It
+   reverts with `InsufficientProfit` unless output covers
+   `amount + premium + minProfit` — a losing cycle can never partially run.
+   Empty params keep the M1 no-op path. `paused` (owner-set) blocks new
+   loans; `rescue` stays available while paused.
 5. Executor approves `amount + premium` to the pool.
 6. Aave pulls repayment via `transferFrom`.
 7. Leftover tokens are profit. The owner withdraws them (`rescue` today;
@@ -65,9 +73,9 @@ Two layers:
 
 - Callback: `msg.sender == pool` and `initiator == address(this)`.
 - No funds retained between transactions (tests assert executor balance = 0).
-- `requestFlashLoan` is `onlyOwner` + `nonReentrant`.
+- `requestFlashLoan` is `onlyOwner` + `nonReentrant` + not paused.
 - `rescue` is disabled while a loan is active.
-- M3 adds `minProfit` (revert below threshold), deadline, and pause.
+- `minProfit`, deadline, and pause are enforced in the executor (M3).
 
 ### Design choices
 
@@ -207,7 +215,11 @@ full table and source links.
   two swaps for the scanner's global best market through the real routers. It
   compares actual output to scanner quotes.
 - Validated at block `532614875`: base out and USDC out matched within **0 bps**
-  (WETH/USDC, $10).
+  (WETH/USDC, $10); re-validated at block `532636035` on a PancakeSwap leg.
+- `scripts/fork-flashloan-test.ts` (`npm run test:fork`): full real-Aave loan
+  through the deployed executor. Losing cycle reverts `InsufficientProfit`;
+  after a 0.5 WETH whale dump into the UniV3 0.01% pool, a $1,000 loan
+  (buy 0.01% → sell 0.05%) succeeds and retains profit. Fork-local only.
 - Full `requestFlashLoan` simulation is blocked until M3 implements
   `_executeStrategy`; the fork route test validates the quote engine meanwhile.
 
@@ -253,9 +265,11 @@ full table and source links.
 | Live smoke | M4 | tiny size, capped gas |
 
 Current checks:
-- 4/4 Solidity/integration contract tests passing;
-- 17/17 bot tests passing, including 8-decimal WBTC, cross-market isolation,
-  both quoter encodings, and the zero-liquidity pool trap;
+- 10/10 Solidity/integration contract tests passing (M1 mechanics + M3
+  strategy/guards, incl. mixed V2→V3 route and pause/rescue);
+- 21/21 bot tests passing, including 8-decimal WBTC, cross-market isolation,
+  both quoter encodings, the zero-liquidity pool trap, and executor-params
+  round-trip;
 - local V2 outputs match Uniswap V2 / Sushi / Camelot routers exactly;
 - fork route matches scanner quotes within 0 bps;
 - discovery finds 51 pools across 22 adapters; 16 pass the $10k floor.

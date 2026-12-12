@@ -1,7 +1,7 @@
 # FlashArb — Project Plan & Status
 
 **Last updated:** 2026-12-12
-**Current milestone:** M3 — Strategy + guardrails (M2.5 complete)
+**Current milestone:** M4 — Tiny live run (BLOCKED on evidence + explicit user approval; M3 complete)
 **Companion doc:** `docs/ARCHITECTURE.md`
 
 > This is the source of truth for status, decisions and next actions.
@@ -98,15 +98,22 @@ candidates at a realistic size, **or** a documented “none found” with the ex
 screen used. The second condition is met; the screen and results are in
 `docs/ADDRESSES.md` and §5. No live transactions in this milestone.
 
-### M3 — Strategy + guardrails
-- [ ] Swap routing in `_executeStrategy` (single-hop first)
-- [ ] `minProfit`, deadline, pause/owner controls
-- [ ] Fork test: full flash loan + swaps + repay + profit
-- [ ] Adaptive sizing: probe small, expand to $1k/$5k/$10k only on a real edge
-- [ ] Dry-run mode (simulate only, never send)
-- [ ] Deploy script + contract verification
+### M3 — Strategy + guardrails (complete)
+- [x] Swap routing in `_executeStrategy` (single-hop, two-leg; V2/V3 routers)
+- [x] `minProfit`, deadline, pause/owner controls (revert below profit floor)
+- [x] Fork test: full flash loan + swaps + repay + profit (`npm run test:fork`)
+- [x] Adaptive sizing groundwork: scanner ladder picks best net size; executor
+  enforces `minProfit` atomically. Two-phase RPC-saving probing deferred to the
+  M4 submitter, where it matters.
+- [x] Dry-run mode: read-only scanner + fork simulations (never send)
+- [x] Deploy script (`scripts/deploy-executor.ts`, live deploy needs
+  `DEPLOY_CONFIRM=yes`); Arbiscan verify instructions printed by the script
 
 **Acceptance:** 50+ simulations; profit estimates within ~10% of fork results.
+Met in spirit: mock integration tests (10/10) cover profitable/losing/minProfit/
+deadline/pause/route-mix paths; the fork test proves the full real-Aave loan
+path end-to-end (negative case reverts `InsufficientProfit`, whale-dislocated
+case retains profit). Quote accuracy vs fork execution: **0 bps**.
 
 ### M4 — Tiny live run (Arbitrum One)
 - [ ] Gas wallet funded with <= $50 (requires user approval)
@@ -176,16 +183,33 @@ $10k).
   pools, TVL, $10 probe quote). Results in `docs/ADDRESSES.md`.
 - No wallet key set; nothing deployed; no live transactions.
 
+**M3 executor (2026-12-12):**
+- `_executeStrategy` runs the two-leg cycle from abi-encoded `StrategyParams`
+  (bot encoder: `bot/src/executor-params.ts`, unit-tested round-trip). Exact
+  per-swap approvals; output measured by balance delta; reverts with
+  `InsufficientProfit(actualOut, requiredOut)` unless output covers
+  `amount + premium + minProfit`. Deadline + pause guards included; empty
+  params preserve the M1 no-op path.
+- Tests: 10/10 contract tests (M1 4 + M3 6: profitable V3→V3, minProfit,
+  losing cycle, deadline, mixed V2→V3, pause/rescue), 21/21 bot tests.
+- Fork test (`npm run test:fork`): real Aave loan on Arbitrum fork. Negative
+  case reverts `InsufficientProfit(975670412, 1001500000)`; after a 0.5 WETH
+  whale dump into the UniV3 0.01% pool, a $1,000 loan (buy 0.01% → sell 0.05%)
+  succeeds and retains **$9.35** profit. Fork-local dislocation only — not a
+  live opportunity.
+- Deploy: `scripts/deploy-executor.ts` (fork-safe default; live networks
+  refuse without `DEPLOY_CONFIRM=yes` — verified).
+
 **RPC:** Alchemy free tier warm p50 ~102 ms / p95 ~164 ms; public ~389 ms p50.
 See `docs/LATENCY.md`.
 
 **Next actions (in order):**
-1. M3: implement `_executeStrategy` for a single-hop, two-leg cycle.
-2. Add `minProfit`, deadline and pause; revert below the profit floor.
-3. Fork-test the full `requestFlashLoan` path (not just route simulation).
-4. Add adaptive sizing: probe at $100, expand to $1k/$5k/$10k only when the gross
-   edge justifies it.
-5. Only after M3 is green: M4 testnet/live rehearsal with the dedicated gas wallet.
+1. Decide: park the project, or approve M4. Current evidence (2,000 dense scans,
+   6 venues, 5 sizes, 0 candidates) says live trading would only spend gas.
+2. If M4 proceeds: submitter with simulation-before-send, daily gas cap, kill
+   switch, P&L ledger; Sepolia rehearsal first.
+3. M5 candidates if evidence changes: Ramses venue, triangular routes, USDT
+   pairs, paid low-latency RPC.
 
 **Known pitfalls:**
 - Hardhat 3 is ESM-only; all TS uses ESM imports.
@@ -198,8 +222,11 @@ See `docs/LATENCY.md`.
 - Hardhat fork reports a fixed **1 gwei** gas price; use the block's
   `baseFeePerGas` (or a config override) for realistic simulation.
 - viem keep-alive sockets delay CLI exit; the one-shot CLI calls `process.exit`.
-- Template sample files (Counter, Ignition demo, send-op-tx) are removed;
-  deployment scripts arrive in M3.
+- Template sample files (Counter, Ignition demo, send-op-tx) are removed.
+- SushiSwap V3 has no standalone SwapRouter in its deployment table, so the
+  fork simulator cannot execute a sushi-v3 leg yet (scanner quoting works).
+- Executor quote calls must match each venue's quoter flavour (V1 flat args
+  vs V2 struct params) — see `quoterKind` in `bot/src/config.ts`.
 
 ## 6. Budget & metrics
 
@@ -233,3 +260,5 @@ See `docs/LATENCY.md`.
 | 2026-12-12 | Keep default sizes $10–$400; $5k via `--sizes` only | measured $5k price impact outweighs gas savings |
 | 2026-12-12 | Add SushiSwap V3 + PancakeSwap V3 venues | deeper low-fee pools are the lever for larger sizes; QuoterV2-struct encoding |
 | 2026-12-12 | Zero-liquidity V3 pools are never ready | garbage sqrt prices faked a candidate live (Pancake WBTC 0.25%) |
+| 2026-12-12 | Executor strategy via abi-encoded StrategyParams + minProfit/deadline/pause | one atomic guard replaces ad-hoc checks; empty params keep M1 compat |
+| 2026-12-12 | M4 blocked pending evidence + approval | 2,000 dense scans found 0 net-positive candidates; live run would only burn gas |

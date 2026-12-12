@@ -52,6 +52,28 @@ liquidates you.
 - The dollar amounts stay small until capital does. The bot's job at $100 is
   proving the edge live (testnet/paper forward run), not income.
 
+## Leverage experiment (same backtest, BTC/ETH/SOL)
+
+| Config | BTC | ETH | SOL | Max DD range | PF range |
+|---|---|---|---|---|---|
+| 2% risk, ≤5× (base) | +81% | +118% | +83% | 19–26% | 1.29–1.41 |
+| 5% risk, ≤10× | +160% | +239% | +198% | 45–53% | 1.17–1.30 |
+| 10% risk, ≤20× | **+74%** | **+115%** | +207% | **75–79%** | 1.04–1.15 |
+
+- 10× roughly doubles return *and* drawdown vs base. Worst months reach −33%.
+- **20× underperforms 10× on BTC/ETH despite bigger bets**: fees and funding
+  scale with notional (at 20×, round-trip cost ≈3% of equity *per trade*),
+  profit factor decays toward 1.0, and deep drawdowns shrink later position
+  sizes (geometric drag). This is the Kelly effect — full-Kelly risk for this
+  win/PF profile is ≈7%/trade; 10% is beyond it, so long-run growth rate falls.
+- Not modelled: liquidations. At 20×, liquidation sits ~5% adverse; stops
+  (2×ATR ≈ 2–3%) usually fire first, but news gaps would convert planned
+  −10% losses into total margin loss. Live results would be worse than shown.
+
+Verdict: if risk must be raised, 5% risk / ≤10× is the empirical sweet spot;
+20× is strictly worse. Neither reaches a *steady* 10%/month — geometric
+average at 10× is ≈2.7–3.4%/month with −50% drawdown excursions.
+
 ## Next step if pursued
 
 1. Forward-paper runner on Binance testnet (same rule, live 4h closes,

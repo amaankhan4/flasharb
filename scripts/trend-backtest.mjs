@@ -26,7 +26,7 @@ const START_EQUITY = 100;
 
 const FAPI = "https://fapi.binance.com";
 const ENTRY_N = 20, EXIT_N = 10, ATR_N = 14, ATR_MULT = 2;
-const RISK_FRAC = 0.02, MAX_LEV = 5;
+const RISK_FRAC = Number(opt("--risk", "0.02")), MAX_LEV = Number(opt("--lev", "5"));
 const FEE_RT = 0.00055 * 2 + 0.0002 * 2; // taker x2 + slippage x2 ≈ 0.15%
 
 async function getJson(url) {
@@ -193,4 +193,4 @@ for (const sym of SYMBOLS) {
     console.log(`${sym.padEnd(12)} FAILED ${e.message.slice(0, 120)}`);
   }
 }
-console.log("\nCosts modelled: 0.15% round trip (taker+slippage) + funding. No liquidation modelling (2% risk, ≤5x). Past ≠ future.");
+console.log(`\nCosts modelled: 0.15% round trip (taker+slippage) + funding. No liquidation modelling (risk ${(RISK_FRAC * 100).toFixed(1)}%/trade, ≤${MAX_LEV}x). Past ≠ future.`);

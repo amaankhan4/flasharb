@@ -35,6 +35,15 @@ export const quoterV1Abi = parseAbi([
   "function quoteExactInputSingle(address tokenIn, address tokenOut, uint24 fee, uint256 amountIn, uint160 sqrtPriceLimitX96) returns (uint256 amountOut)",
 ]);
 
+/**
+ * QuoterV2-style single-quote: struct params (amountIn before fee) and a
+ * 4-word return. Used by SushiSwap V3 and PancakeSwap V3. The scanner only
+ * needs amountOut (first word).
+ */
+export const quoterV2Abi = parseAbi([
+  "function quoteExactInputSingle((address tokenIn, address tokenOut, uint256 amountIn, uint24 fee, uint160 sqrtPriceLimitX96)) returns (uint256 amountOut, uint160 sqrtPriceX96After, uint32 initializedTicksCrossed, uint256 gasEstimate)",
+]);
+
 export const multicall3Abi = parseAbi([
   "function aggregate3((address target, bool allowFailure, bytes callData)[] calls) payable returns ((bool success, bytes returnData)[])",
 ]);

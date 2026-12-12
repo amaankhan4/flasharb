@@ -4,7 +4,13 @@ import {
   getAddress,
   type PublicClient,
 } from "viem";
-import { erc20Abi, quoterV1Abi, v3FactoryAbi, v3PoolAbi } from "../abis.ts";
+import {
+  erc20Abi,
+  quoterV1Abi,
+  quoterV2Abi,
+  v3FactoryAbi,
+  v3PoolAbi,
+} from "../abis.ts";
 import type { V3VenueConfig } from "../config.ts";
 import { addressKey, call3, sameAddress } from "../multicall.ts";
 import type { Call3, DecodeTask } from "../multicall.ts";
@@ -140,8 +146,14 @@ export class V3Venue implements Venue {
     for (const pool of this.pools) {
       const state = this.state.get(addressKey(pool.address))!;
       const updateReady = () => {
+        // Zero-liquidity pools can carry an extreme/garbage sqrtPriceX96; the
+        // resulting spot/TVL would fake cycles. Never mark them ready.
         state.ready =
-          state.slot0Ok && state.liquidityOk && state.balance0Ok && state.balance1Ok;
+          state.slot0Ok &&
+          state.liquidityOk &&
+          state.balance0Ok &&
+          state.balance1Ok &&
+          state.liquidity > 0n;
       };
 
       tasks.push({
@@ -247,28 +259,46 @@ export class V3Venue implements Venue {
     amountIn: bigint,
   ): Call3 | null {
     if (!this.isReady(pool) || pool.feeTier === undefined) return null;
-    return call3(
-      this.config.quoter,
-      encodeFunctionData({
-        abi: quoterV1Abi,
-        functionName: "quoteExactInputSingle",
-        args: [
-          tokenIn as `0x${string}`,
-          tokenOut as `0x${string}`,
-          pool.feeTier,
-          amountIn,
-          0n,
-        ],
-      }),
-    );
+    const data =
+      this.config.quoterKind === "v2"
+        ? encodeFunctionData({
+            abi: quoterV2Abi,
+            functionName: "quoteExactInputSingle",
+            args: [
+              {
+                tokenIn: tokenIn as `0x${string}`,
+                tokenOut: tokenOut as `0x${string}`,
+                amountIn,
+                fee: pool.feeTier,
+                sqrtPriceLimitX96: 0n,
+              },
+            ],
+          })
+        : encodeFunctionData({
+            abi: quoterV1Abi,
+            functionName: "quoteExactInputSingle",
+            args: [
+              tokenIn as `0x${string}`,
+              tokenOut as `0x${string}`,
+              pool.feeTier,
+              amountIn,
+              0n,
+            ],
+          });
+    return call3(this.config.quoter, data);
   }
 
   decodeQuote(result: { success: boolean; returnData: `0x${string}` }): bigint {
-    // Quoter V1 returns a single uint256; on failure it reverts with one.
-    if (result.returnData.length !== 66) {
+    // V1 quoters return one uint256; V2-style quoters return
+    // (amountOut, sqrtPriceX96After, ticksCrossed, gasEstimate). Either way
+    // amountOut is the first word. Short data means the quote reverted.
+    if (result.returnData.length < 66) {
       throw new Error(`unexpected quoter return data (${result.returnData.length} chars)`);
     }
-    return decodeAbiParameters([{ type: "uint256" }], result.returnData)[0];
+    return decodeAbiParameters(
+      [{ type: "uint256" }],
+      result.returnData.slice(0, 66) as `0x${string}`,
+    )[0];
   }
 
   spotOutput(pool: PoolRef, tokenIn: string, amountIn: bigint): bigint {
@@ -282,7 +312,7 @@ export class V3Venue implements Venue {
 
   spotPriceUsd(pool: PoolRef): number {
     const state = this.state.get(addressKey(pool.address));
-    if (!state?.ready) return 0;
+    if (!state?.ready || state.liquidity === 0n) return 0;
     return quotePerBaseFromSqrtPrice(
       state.sqrtPriceX96,
       sameAddress(pool.token0, this.market.base.address),

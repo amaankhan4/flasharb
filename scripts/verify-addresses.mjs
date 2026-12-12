@@ -30,6 +30,11 @@ const ADDRESSES = {
   uniswapQuoter: "0xb27308f9F90D607463bb33eA1BeBb41C27CE5AB6",
   camelotV2Router: "0xc873fEcbd354f5A56E00E710B90EF4201db2448d",
   camelotV3Router: "0x1F721E2E82F6676FCE4eA07A5958cF098D339e18",
+  sushiV3Factory: "0x1af415a1eba07a4986a52b6f2e7de7003d82231e",
+  sushiV3Quoter: "0x0524e833ccd057e4d7a296e3aaab9f7675964ce1",
+  pancakeV3Factory: "0x0BFbCF9fa4f9C56B0F40a671Ad40E0805A091865",
+  pancakeV3Router: "0x1b81D678ffb9C0263b24A97847620C99d213eB14",
+  pancakeV3Quoter: "0xB048Bbc1Ee6b733FFfCFb9e9CeF7375518e25997",
   multicall3: "0xcA11bde05977b3631167028862bE2a173976CA11",
 };
 
@@ -226,6 +231,21 @@ await checkRouter(
 await checkRouter(
   "Uniswap Quoter (V1)",
   ADDRESSES.uniswapQuoter,
+  uniRouterAbi,
+  "WETH9",
+);
+
+// --- SushiSwap V3 / PancakeSwap V3 ----------------------------------------
+// Their factories do not expose feeAmountTickSpacing the UniV3 way, so verify
+// via quoter.factory() cross-checks instead (plus the Pancake router).
+console.log("\nSushiSwap V3 / PancakeSwap V3");
+await hasCode(`SushiSwap V3 Factory (${ADDRESSES.sushiV3Factory})`, ADDRESSES.sushiV3Factory);
+await checkRouter("SushiSwap V3 Quoter", ADDRESSES.sushiV3Quoter, uniRouterAbi, null);
+await hasCode(`PancakeSwap V3 Factory (${ADDRESSES.pancakeV3Factory})`, ADDRESSES.pancakeV3Factory);
+await checkRouter("PancakeSwap V3 QuoterV2", ADDRESSES.pancakeV3Quoter, uniRouterAbi, null);
+await checkRouter(
+  "PancakeSwap V3 SwapRouter",
+  ADDRESSES.pancakeV3Router,
   uniRouterAbi,
   "WETH9",
 );

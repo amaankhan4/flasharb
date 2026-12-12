@@ -17,7 +17,12 @@ export interface V3VenueConfig extends VenueConfigBase {
   kind: "v3";
   factory: Address;
   quoter: Address;
-  /** Uniswap V3 fee tiers to scan, in hundredths of a bip. */
+  /**
+   * Quoter calldata flavour: "v1" flat args (Uniswap Quoter V1), or "v2"
+   * struct params (SushiSwap V3 / PancakeSwap V3 QuoterV2-style).
+   */
+  quoterKind: "v1" | "v2";
+  /** Fee tiers (hundredths of a bip) to probe via factory.getPool. */
   feeTiers: number[];
 }
 
@@ -83,6 +88,10 @@ export const ROUTERS: Record<string, Address> = {
   "uniswap-v2": "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24",
   "sushi-v2": "0x1b02dA8Cb0d097eB8D57A175b88c7D8b47997506",
   "camelot-v2": "0xc873fEcbd354f5A56E00E710B90EF4201db2448d",
+  "pancake-v3": "0x1b81D678ffb9C0263b24A97847620C99d213eB14",
+  // sushi-v3: no dedicated SwapRouter in Sushi's clAMM deployment table
+  // (routing goes through their aggregator); fork sim needs it before a
+  // sushi-v3 route can be executed. Scanner quoting works without it.
 };
 
 export const VENUES: VenueConfig[] = [
@@ -92,7 +101,26 @@ export const VENUES: VenueConfig[] = [
     kind: "v3",
     factory: "0x1F98431c8aD98523631AE4a59f267346ea31F984",
     quoter: "0xb27308f9F90D607463bb33eA1BeBb41C27CE5AB6",
+    quoterKind: "v1",
     feeTiers: [100, 500, 3000, 10000],
+  },
+  {
+    id: "sushi-v3",
+    name: "SushiSwap V3",
+    kind: "v3",
+    factory: "0x1af415a1eba07a4986a52b6f2e7de7003d82231e",
+    quoter: "0x0524e833ccd057e4d7a296e3aaab9f7675964ce1",
+    quoterKind: "v2",
+    feeTiers: [100, 500, 2500, 3000, 10000],
+  },
+  {
+    id: "pancake-v3",
+    name: "PancakeSwap V3",
+    kind: "v3",
+    factory: "0x0BFbCF9fa4f9C56B0F40a671Ad40E0805A091865",
+    quoter: "0xB048Bbc1Ee6b733FFfCFb9e9CeF7375518e25997",
+    quoterKind: "v2",
+    feeTiers: [100, 500, 2500, 3000, 10000],
   },
   {
     id: "uniswap-v2",

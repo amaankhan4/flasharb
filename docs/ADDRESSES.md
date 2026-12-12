@@ -61,6 +61,21 @@ native USDC.
 | Camelot V2 Router | `0xc873fEcbd354f5A56E00E710B90EF4201db2448d` | [Camelot docs](https://docs.camelot.exchange/contracts/arbitrum/one-mainnet) | `factory()` = `0x6EcCab422D763aC031210895C81787E87B43A652`, `WETH()` matches |
 | Camelot V2 Factory (derived) | `0x6EcCab422D763aC031210895C81787E87B43A652` | read from router | has code |
 | Camelot V3 SwapRouter | `0x1F721E2E82F6676FCE4eA07A5958cF098D339e18` | Camelot docs | code present (ABI not wired yet) |
+| SushiSwap V3 Factory (clAMM) | `0x1af415a1eba07a4986a52b6f2e7de7003d82231e` | [Sushi docs](https://docs.sushi.com/contracts/clamm) (42161 row) | code 24535B; `getPool` returns live pools |
+| SushiSwap V3 Quoter | `0x0524e833ccd057e4d7a296e3aaab9f7675964ce1` | same | `factory()` returns the Sushi V3 factory; QuoterV2-struct quotes work |
+| PancakeSwap V3 Factory | `0x0BFbCF9fa4f9C56B0F40a671Ad40E0805A091865` | [Pancake developer docs](https://developer.pancake.xyz/contracts/v3/addresses) | code 5151B; `getPool` returns live pools |
+| PancakeSwap V3 SwapRouter | `0x1b81D678ffb9C0263b24A97847620C99d213eB14` | same | `factory()` + `WETH9()` match |
+| PancakeSwap V3 QuoterV2 | `0xB048Bbc1Ee6b733FFfCFb9e9CeF7375518e25997` | same | `factory()` matches; struct-param quotes work |
+
+Notes on the two new V3 venues:
+
+- Both use **QuoterV2-style struct params** `(tokenIn, tokenOut, amountIn, fee,
+  sqrtPriceLimitX96)` — config flag `quoterKind: "v2"` (Uniswap stays `"v1"`).
+- Neither factory answers `feeAmountTickSpacing` the Uniswap way; discovery uses
+  `factory.getPool` + `pool.fee()` only, which works for both.
+- SushiSwap's clAMM table lists no standalone SwapRouter (routing goes through
+  their aggregator), so fork route simulation cannot execute a sushi-v3 leg yet.
+  Scanner quoting works without it. Pancake's router is wired in `ROUTERS`.
 
 ## WETH/USDC pools discovered (2026-12-12)
 
@@ -103,23 +118,43 @@ Notes:
 - GMX is not an Aave reserve; ARB and WBTC are. The loan asset is USDC, so this
   does not affect the two-leg cycles.
 
+## Additional V3 venues (screened 2026-12-12)
+
+Screen: `npm run probe:venues` at block ~532,625,371. Depth added by the two new
+venues (USDC pools above the $10k floor):
+
+| Venue | Market | Pool | TVL |
+|---|---|---|---|
+| PancakeSwap V3 | WETH/USDC | 0.05% `0xd9e2a1a61B6E61b275cEc326465d417e52C1b95c` | ~$528.0k |
+| PancakeSwap V3 | WETH/USDC | 0.01% `0x7fCDC35463E3770c2fB992716Cd070B63540b947` | ~$150.9k |
+| SushiSwap V3 | WETH/USDC | 0.05% `0xf3Eb87C1F6020982173C908E7eB31aA66c1f0296` | ~$235.9k |
+| PancakeSwap V3 | WBTC/USDC | 0.05% `0x843aC8dc6D34AEB07a56812b8b36429eE46BDd07` | ~$99.9k |
+| PancakeSwap V3 | ARB/USDC | 0.05% `0x9fFCA51D23Ac7F7df82da414865Ef1055E5aFCc3` | ~$44.4k |
+
+Everything else on the two venues is below the floor or zero-liquidity (GMX has
+no Pancake pool; its Sushi 1% pool is `L=0`). Beware zero-liquidity pools with
+extreme sqrt prices: the scanner now refuses to mark `liquidity == 0` pools
+ready, after one such pool (Pancake WBTC 0.25%) produced a garbage spot/TVL and a
+fake candidate in testing.
+
 ## Final enabled markets
 
 | Market | Pools above the $10k floor | Notes |
 |---|---|---|
-| WETH/USDC | UniV3 0.01%, 0.05%, 0.3%, 1%; UniV2 | Sushi ~$9.2k and Camelot ~$515 excluded |
+| WETH/USDC | UniV3 0.01%, 0.05%, 0.3%, 1%; UniV2; SushiV3 0.05%; PancakeV3 0.01%, 0.05% | Sushi V2 ~$9.2k and Camelot ~$515 excluded |
 | GMX/USDC | UniV3 1%, 0.3% | only two executable pools |
-| ARB/USDC | UniV3 0.3%, 0.05%; UniV2 | 1% at ~$6.45k excluded |
-| WBTC/USDC | UniV3 0.05%, 0.3% | 1% and V2 below floor |
+| ARB/USDC | UniV3 0.3%, 0.05%; UniV2; PancakeV3 0.05% | 1% at ~$6.45k excluded |
+| WBTC/USDC | UniV3 0.05%, 0.3%; PancakeV3 0.05% | 1%, V2, SushiV3 below floor |
 
-Loan/quote asset: native USDC for all four. 27 pools are discovered across 15
-(market, venue) adapters; 11 pass the floor.
+Loan/quote asset: native USDC for all four. 51 pools are discovered across 22
+(market, venue) adapters; 16 pass the floor.
 
 ## Still to verify (M3+)
 
 | Contract | Status |
 |---|---|
-| SushiSwap V3, PancakeSwap V3, Ramses pools | evaluate for deeper low-fee $5k routes |
+| Ramses pools | not screened yet (different, tickSpacing-based factory interface) |
+| SushiSwap V3 SwapRouter | none listed in Sushi's clAMM table; needed for fork-sim of sushi-v3 legs |
 | Camelot V3 Quoter / Factory | optional; not needed for current two-leg cycles |
 | Uniswap V3 QuoterV2 (`0x61fF…B21e`) | optional — Quoter V1 is verified and working |
 | Aave Arbitrum Sepolia deployment | verify before the M4 testnet rehearsal |

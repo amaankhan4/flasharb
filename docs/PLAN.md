@@ -37,7 +37,7 @@ fees, slippage, gas), with risk capped at a small dedicated gas wallet.
 | Contract toolchain | Solidity 0.8.39, Hardhat 3 | native Windows, viem integration |
 | Bot language | TypeScript (ESM, Node 24), `viem` | fast iteration; Rust deferred |
 | Tests | `node:test` + viem; forge-std where useful | official Hardhat 3 template |
-| DEX venues | Uniswap V3, Uniswap V2, SushiSwap V2, Camelot V2 | 4 venue types → 15 (market, venue) adapters; shared interface |
+| DEX venues | Uniswap V3, Uniswap V2, SushiSwap V3, SushiSwap V2, PancakeSwap V3, Camelot V2 | 6 venue types → 22 (market, venue) adapters; shared interface |
 | Loan asset | native USDC (`0xaf88…`) | deepest stable liquidity on Aave Arbitrum |
 | Markets | WETH/USDC, GMX/USDC, ARB/USDC, WBTC/USDC | WETH baseline + only natives with ≥2 executable pools; see `ADDRESSES.md` |
 | Pool floor | $10,000 TVL | filters stale/thin pools that fake cycles |
@@ -145,7 +145,22 @@ market; best gross ranged from -9.5 bps (WBTC @ $100) to -3,843 bps (ARB @
 $10k).
 - Fork simulation at block `532614875` matched scanner quotes to **0 bps** on the
   best route (WETH/USDC, $10).
-- Unit tests: 13/13 passing (`npm run test:bot`); `tsc --noEmit` clean.
+- Unit tests: 17/17 passing (`npm run test:bot`); `tsc --noEmit` clean.
+
+**Post-M2.5 venue extension (2026-12-12, same day):**
+- Added SushiSwap V3 + PancakeSwap V3 (QuoterV2-struct encoding, `quoterKind:
+  "v2"`). Discovery now finds 51 pools / 22 adapters; 16 pools pass the $10k
+  floor (new: Pancake WETH 0.05% $528k, Sushi WETH 0.05% $236k, Pancake WBTC
+  0.05% $100k, Pancake ARB 0.05% $44k). Verified via `npm run probe:venues` and
+  `verify:addresses`. Sushi V3 has no standalone router for fork simulation yet.
+- Live scan found + fixed a trap: zero-liquidity V3 pools with garbage sqrt
+  prices faked huge TVL/spreads. Pools with `liquidity == 0` are never ready
+  now (regression test included).
+- Dense sampling (`npm run scan:dense`, step 50 over 100k blocks, paced 300 ms):
+  an early aborted run saw **1 positive-gross event** in its first ~400 scans.
+  A paced rerun with all six venues is in progress; results to be recorded here.
+  Note: Alchemy free tier 429s under sustained parallel load — keep scans paced
+  and sequential.
 - CLI: `npm run scan`, `--watch`, `--block`, `--blocks`, `--step`, `--sizes`,
   `--top`, `--json`. One-shot multi-market scan: ~4.4 s direct / ~5.4 s via npm;
   ~0.6 s per additional historical scan.
@@ -208,3 +223,5 @@ See `docs/LATENCY.md`.
 | 2026-12-12 | Final markets: WETH, GMX, ARB, WBTC | Tier B screen dropped PENDLE/GRAIL/MAGIC/RDNT; ARB/WBTC have depth |
 | 2026-12-12 | Raise pool floor to $10,000 | stale/thin pools were faking cycles |
 | 2026-12-12 | Keep default sizes $10–$400; $5k via `--sizes` only | measured $5k price impact outweighs gas savings |
+| 2026-12-12 | Add SushiSwap V3 + PancakeSwap V3 venues | deeper low-fee pools are the lever for larger sizes; QuoterV2-struct encoding |
+| 2026-12-12 | Zero-liquidity V3 pools are never ready | garbage sqrt prices faked a candidate live (Pancake WBTC 0.25%) |

@@ -10,9 +10,11 @@
     "scan": "node --env-file=.env --import tsx bot/src/index.ts",
     "scan:json": "node --env-file=.env --import tsx bot/src/index.ts --json",
     "scan:watch": "node --env-file=.env --import tsx bot/src/index.ts --watch",
+    "scan:dense": "node --env-file=.env --import tsx scripts/dense-scan.ts",
     "test:bot": "node --import tsx --test \"bot/test/*.test.ts\"",
     "validate:v2": "node --env-file=.env scripts/validate-v2-quotes.mjs",
     "screen:markets": "node --env-file=.env scripts/screen-markets.mjs",
+    "probe:venues": "node --env-file=.env scripts/probe-venues.mjs",
     "simulate:route": "hardhat run --network hardhatArbitrum --no-compile scripts/simulate-route.ts"
   },
   "devDependencies": {

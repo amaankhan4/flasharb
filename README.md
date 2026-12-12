@@ -59,7 +59,8 @@ Tests prove the success path, the atomic revert path, access control and callbac
 
 ## M2 scope
 
-- Multi-venue scanner: Uniswap V3, Uniswap V2, SushiSwap V2, Camelot V2.
+- Multi-venue scanner: Uniswap V3, Uniswap V2, SushiSwap V3, SushiSwap V2,
+  PancakeSwap V3, Camelot V2.
 - Exact quotes: V2 constant-product locally, V3 via Quoter V1 through Multicall3.
 - Size grid + full cost accounting: Aave premium, gas, L1 data fee, slippage.
 - Read-only CLI: live, watch, historical block/range, JSON.
@@ -74,7 +75,9 @@ Tests prove the success path, the atomic revert path, access control and callbac
 - Tier B screen (`npm run screen:markets`) dropped PENDLE (one usable pool),
   GRAIL/MAGIC/RDNT (dead/thin); ARB and WBTC supply the second deep leg.
 - Decimal-generic math (WBTC 8 decimals); $10,000 pool TVL floor.
-- 27 pools discovered across 15 (market, venue) adapters; 11 pass the floor.
+- 51 pools discovered across 22 (market, venue) adapters; 16 pass the floor.
+- SushiSwap V3 + PancakeSwap V3 added post-M2.5 (QuoterV2-struct encoding);
+  zero-liquidity pool trap fixed; dense paced sampling via `npm run scan:dense`.
 - 50-sample historical screen: zero net-positive candidates in any market.
 - Large-size test ($1k–$10k): deep routes bottom out at ~$100–$400; $5k loses to
   price impact. See `docs/ARCHITECTURE.md` §3 "Sizing and impact".

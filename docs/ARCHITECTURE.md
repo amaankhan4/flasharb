@@ -91,12 +91,14 @@ Two layers:
 | `bot/src/costs.ts` | premium + gas + L1 + slippage accounting |
 | `bot/src/venues/types.ts` | shared `Venue` interface |
 | `bot/src/venues/v2.ts` | V2 discovery, reserves, local constant-product quotes |
-| `bot/src/venues/v3.ts` | V3 discovery, slot0/liquidity/balances, Quoter V1 calls |
+| `bot/src/venues/v3.ts` | V3 discovery, slot0/liquidity/balances, Quoter V1 or V2-struct calls |
 | `bot/src/venues/registry.ts` | one adapter per (market, venue); capped parallel discovery |
 | `bot/src/scanner.ts` | per-market ranking, exact quoting, sizing, global P&L ranking |
 | `bot/src/format.ts` | market-aware tables, USD/bps formatting, JSON |
 | `bot/src/index.ts` | CLI: one-shot, watch, historical block/range, JSON |
 | `scripts/screen-markets.mjs` | one-off token/pool/Aave diligence screen (`npm run screen:markets`) |
+| `scripts/probe-venues.mjs` | V3 factory/quoter verification + pool/TVL/quote probe (`npm run probe:venues`) |
+| `scripts/dense-scan.ts` | paced dense historical scan logging every positive-gross pair (`npm run scan:dense`) |
 
 ### Scan flow (one block)
 
@@ -112,8 +114,10 @@ Two layers:
 3. **Prefilter:** compute each pool's spot price, filter by TVL ($10k floor),
    rank ordered pairs **within each market** by `spot spread − both pool fees`
    (`edgeBps`). Keep the top N (default 4) per market.
-4. **Round 2 — leg-1 quotes** (one Multicall3 call): exact `Quoter V1` quotes for
-   USDC → base on V3 buy pools, for every size in the grid. V2 quotes are local.
+4. **Round 2 — leg-1 quotes** (one Multicall3 call): exact quoter quotes for
+   USDC → base on V3 buy pools, for every size in the grid. Uniswap uses Quoter
+   V1 flat args; SushiSwap/PancakeSwap V3 use QuoterV2 struct params
+   (`quoterKind` in config). V2 quotes are local.
 5. **Round 3 — leg-2 quotes** (one Multicall3 call): for each leg-1 output, exact
    base → USDC quotes on V3 sell pools. V2 quotes are local.
 6. **Accounting:** for each pair/size, subtract Aave premium, gas, L1 data fee,
@@ -132,9 +136,11 @@ ARB (18), WBTC (8).
   `spotPriceUsd()`, `tvlUsd()`.
 - A registry creates one adapter per `(market, venue)` from the enabled whitelist;
   the scanner evaluates all ordered venue pairs **within each market**.
-- Enabled markets: WETH/USDC, GMX/USDC, ARB/USDC, WBTC/USDC. Four venue types
-  produce 15 non-empty adapters and 27 discovered pools; 11 pools pass the $10k
-  TVL floor.
+- Enabled markets: WETH/USDC, GMX/USDC, ARB/USDC, WBTC/USDC. Six venue types
+  (Uniswap V3/V2, SushiSwap V3/V2, PancakeSwap V3, Camelot V2) produce 22
+  non-empty adapters and 51 discovered pools; 16 pools pass the $10k TVL floor.
+- A V3 pool with `liquidity == 0` is never ready: its sqrt price can be extreme
+  garbage that fakes a huge spot/TVL (found live on Pancake WBTC 0.25%).
 - Execution starts with the best **2-leg cycle** (buy on A, sell on B). Three-leg
   / triangular cycles come later and must include the extra gas and fees in sizing.
 - Adding a venue = new adapter + verified addresses + tests; core scanner and
@@ -244,10 +250,14 @@ full table and source links.
 
 Current checks:
 - 4/4 Solidity/integration contract tests passing;
-- 13/13 bot tests passing, including 8-decimal WBTC and cross-market isolation;
+- 17/17 bot tests passing, including 8-decimal WBTC, cross-market isolation,
+  both quoter encodings, and the zero-liquidity pool trap;
 - local V2 outputs match Uniswap V2 / Sushi / Camelot routers exactly;
 - fork route matches scanner quotes within 0 bps;
-- multi-market discovery finds 27 pools across 15 adapters; 11 pass the $10k floor.
+- discovery finds 51 pools across 22 adapters; 16 pass the $10k floor.
+- Rate limits: discovery is concurrency-capped (6) and dense historical scans
+  pace requests (`scan:dense`, 300 ms default) — Alchemy free tier returns 429
+  CU/s errors under sustained parallel load.
 
 ## 7. Repo map
 
@@ -260,7 +270,7 @@ test/                 TypeScript integration tests (node:test + viem)
 bot/                  off-chain bot
   src/                config, scanner, venues, math, costs, CLI
   test/               bot unit tests
-scripts/              RPC checks, address verification, market screen, quote/fork validation
+scripts/              RPC checks, address verification, market/venue screens, dense scan, quote/fork validation
 docs/                 PLAN.md, ARCHITECTURE.md, ADDRESSES.md, SETUP.md, LATENCY.md
 hardhat.config.ts     networks + compiler + Arbitrum fork
 ```

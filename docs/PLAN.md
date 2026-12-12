@@ -91,6 +91,9 @@ simulated net profit/loss with correct accounting.
 **Done:** scaffold, contracts, mocks, integration tests, Arbitrum network config,
 sample cleanup. Verified on 2026-12-12: solc 0.8.39 compile OK, 4/4 node:test
 tests passing, `tsc --noEmit` clean.
+**RPC configured:** Arbitrum One + Arbitrum Sepolia URLs in `.env`, both verified
+with `scripts/check-rpc.mjs` (chain IDs 42161 / 421614). Gas ~0.02 gwei.
+No wallet key set yet (not needed until M4).
 
 **Next actions (in order):**
 1. Start M2: verify Arbitrum addresses (see `docs/ADDRESSES.md`), build scanner.

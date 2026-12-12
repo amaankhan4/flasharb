@@ -65,6 +65,26 @@ Invoke-RestMethod -Method Post -Uri "https://arb-mainnet.g.alchemy.com/v2/YOUR_K
 
 A healthy response contains `"result": "0xa4b1"`.
 
+Or run the bundled health check (also works for Sepolia):
+
+```powershell
+npm run check:rpc
+npm run check:rpc:sepolia
+```
+
+Example healthy output:
+
+```
+RPC:          Arbitrum One (chainId 42161)
+Latest block: 532595432 (2026-12-12T06:41:02.000Z)
+Gas price:    0.0201 gwei
+Latency:      chainId 550 ms, blockNumber 399 ms
+```
+
+Latency includes the first TLS handshake; a warm connection is faster. 400 ms is
+fine for M2 scanning, but too slow for competitive execution — revisit in M4/M5
+(second provider or paid tier).
+
 ## 4. Wallet (M4 only — do not do this yet)
 
 - Create a **fresh wallet** used only by the bot.
